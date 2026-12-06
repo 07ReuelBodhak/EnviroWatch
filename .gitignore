@@ -1,0 +1,24 @@
+# Agent / AI workspace
+.agent/
+
+# Environment variables & keys
+.env
+.env.*
+*.pem
+*.key
+secrets/
+
+# Dependencies & build artifacts
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+venv/
+dist/
+build/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
