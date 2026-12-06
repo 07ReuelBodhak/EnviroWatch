@@ -1,0 +1,1327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EnviroWatch — Hackathon Presentation</title>
+  <style>
+    @font-face {
+      font-family: 'Source Sans 3';
+      src: url('../../mobile/assets/fonts/SourceSans3-Regular.ttf') format('truetype');
+      font-weight: 400;
+      font-style: normal;
+    }
+    @font-face {
+      font-family: 'Source Sans 3';
+      src: url('../../mobile/assets/fonts/SourceSans3-Medium.ttf') format('truetype');
+      font-weight: 500;
+      font-style: normal;
+    }
+    @font-face {
+      font-family: 'Source Sans 3';
+      src: url('../../mobile/assets/fonts/SourceSans3-Semibold.ttf') format('truetype');
+      font-weight: 600;
+      font-style: normal;
+    }
+    @font-face {
+      font-family: 'Source Sans 3';
+      src: url('../../mobile/assets/fonts/SourceSans3-Bold.ttf') format('truetype');
+      font-weight: 700;
+      font-style: normal;
+    }
+
+    :root {
+      --bg: #FFF9EF;
+      --card: #FFFFFF;
+      --subtle: #FAF3E7;
+      --elevated: #F4EDE1;
+      --primary: #546B41;
+      --primary-dark: #3D532B;
+      --secondary-fill: #D5EAB2;
+      --on-secondary: #3B4C23;
+      --text: #1E1B14;
+      --muted: #44483F;
+      --hint: #6B7065;
+      --border: #C4C8BB;
+      --border-strong: #74796E;
+      --low-bg: #EFF0DD;
+      --low-fg: #546B41;
+      --mod-bg: #FFF4E0;
+      --mod-fg: #8A5A00;
+      --high-bg: #FCECE9;
+      --high-fg: #9E382B;
+      --info-bg: #EBF2F5;
+      --info-fg: #3B5F6E;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    @page {
+      size: 1280px 720px;
+      margin: 0;
+    }
+
+    html, body {
+      width: 1280px;
+      background: #E8E2D5;
+      font-family: 'Source Sans 3', system-ui, -apple-system, sans-serif;
+      color: var(--text);
+    }
+
+    .slide {
+      width: 1280px;
+      height: 720px;
+      background: var(--bg);
+      position: relative;
+      overflow: hidden;
+      padding: 32px 44px 28px 44px;
+      display: flex;
+      flex-direction: column;
+      page-break-after: always;
+      break-after: page;
+    }
+
+    .slide:last-child {
+      page-break-after: auto;
+      break-after: auto;
+    }
+
+    /* Header Bar */
+    .slide-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      flex-shrink: 0;
+    }
+
+    .kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--primary-dark);
+      background: var(--secondary-fill);
+      padding: 4px 12px;
+      border-radius: 999px;
+    }
+
+    .brand-mark {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--primary-dark);
+    }
+
+    .slide-title {
+      font-size: 28px;
+      font-weight: 700;
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+      color: var(--text);
+      margin-bottom: 16px;
+      flex-shrink: 0;
+    }
+
+    /* Footer */
+    .slide-footer {
+      margin-top: auto;
+      padding-top: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      color: var(--hint);
+      border-top: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    /* Cards & Surfaces */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 16px;
+    }
+
+    .card-subtle {
+      background: var(--subtle);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 16px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 7px;
+    }
+
+    .pill-low { background: var(--low-bg); color: var(--low-fg); }
+    .pill-mod { background: var(--mod-bg); color: var(--mod-fg); }
+    .pill-high { background: var(--high-bg); color: var(--high-fg); }
+    .pill-info { background: var(--info-bg); color: var(--info-fg); }
+
+    /* Phone Frame */
+    .phone-frame {
+      background: #1E1B14;
+      border-radius: 26px;
+      padding: 9px;
+      border: 2px solid #44483F;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .phone-screen {
+      width: 100%;
+      height: 100%;
+      border-radius: 18px;
+      overflow: hidden;
+      background: var(--bg);
+    }
+
+    .phone-screen img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: top center;
+      display: block;
+    }
+
+    /* Slide 1 Specific */
+    .s1-grid {
+      display: grid;
+      grid-template-columns: 1.18fr 0.92fr;
+      gap: 22px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .s1-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      justify-content: space-between;
+    }
+
+    .s1-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 14px;
+    }
+
+    .icon-box {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--elevated);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      color: var(--primary-dark);
+    }
+
+    .s1-item h3 {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 2px;
+    }
+
+    .s1-item p {
+      font-size: 13px;
+      line-height: 1.35;
+      color: var(--muted);
+    }
+
+    .s1-visual {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-height: 0;
+    }
+
+    /* Slide 2 Specific */
+    .workflow-strip {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 8px;
+      margin-bottom: 14px;
+      flex-shrink: 0;
+    }
+
+    .wf-step {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-top: 4px solid var(--primary);
+      border-radius: 10px;
+      padding: 8px 8px;
+      text-align: center;
+      position: relative;
+    }
+
+    .wf-num {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--primary-dark);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .wf-label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text);
+      margin-top: 2px;
+      line-height: 1.15;
+    }
+
+    .s2-body {
+      display: grid;
+      grid-template-columns: 1.65fr 0.78fr;
+      gap: 20px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .s2-left {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 0;
+    }
+
+    .s2-cards {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      flex: 1;
+    }
+
+    .s2-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .s2-card h3 {
+      font-size: 14.5px;
+      font-weight: 700;
+      color: var(--primary-dark);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .s2-card ul {
+      padding-left: 16px;
+      font-size: 12.8px;
+      line-height: 1.38;
+      color: var(--muted);
+    }
+
+    .s2-card li + li {
+      margin-top: 3px;
+    }
+
+    .anti-abuse-banner {
+      background: var(--secondary-fill);
+      border: 1px solid #9CB876;
+      border-radius: 12px;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+
+    .anti-abuse-banner strong {
+      color: var(--on-secondary);
+      font-size: 13.5px;
+    }
+
+    .anti-abuse-banner p {
+      font-size: 12.6px;
+      line-height: 1.32;
+      color: #263316;
+    }
+
+    /* Slide 3 Specific */
+    .s3-body {
+      display: grid;
+      grid-template-columns: 2.35fr 0.78fr;
+      gap: 18px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .s3-cols {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      min-height: 0;
+    }
+
+    .s3-col {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .s3-col-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .s3-col-head h3 {
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--primary-dark);
+    }
+
+    .s3-col ul {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .s3-col li {
+      font-size: 13.2px;
+      line-height: 1.35;
+      color: var(--text);
+      padding-left: 18px;
+      position: relative;
+    }
+
+    .s3-col li::before {
+      content: "✓";
+      position: absolute;
+      left: 0;
+      top: 0;
+      color: var(--primary);
+      font-weight: 700;
+    }
+
+    .s3-note {
+      margin-top: auto;
+      background: var(--subtle);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 11.8px;
+      color: var(--muted);
+      line-height: 1.3;
+    }
+
+    /* Slide 4 Specific */
+    .s4-levels {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-bottom: 14px;
+      flex-shrink: 0;
+    }
+
+    .s4-level {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+
+    .s4-level-num {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--primary-dark);
+      background: var(--secondary-fill);
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 6px;
+      margin-bottom: 6px;
+    }
+
+    .s4-level h3 {
+      font-size: 14.5px;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 5px;
+    }
+
+    .s4-level ul {
+      padding-left: 15px;
+      font-size: 12.5px;
+      line-height: 1.35;
+      color: var(--muted);
+    }
+
+    .s4-level li + li {
+      margin-top: 3px;
+    }
+
+    .s4-bottom {
+      display: grid;
+      grid-template-columns: 1.15fr 0.95fr;
+      gap: 16px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .metric-chip {
+      background: var(--subtle);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 8px 10px;
+      font-size: 12.6px;
+      font-weight: 600;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .metric-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--primary);
+      flex-shrink: 0;
+    }
+
+    /* Slide 5 Specific */
+    .s5-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(2, 1fr);
+      gap: 12px;
+      flex: 1;
+      min-height: 0;
+      margin-bottom: 12px;
+    }
+
+    .s5-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 13px;
+      padding: 13px 15px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .s5-challenge {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--high-fg);
+      background: var(--high-bg);
+      padding: 3px 8px;
+      border-radius: 6px;
+      align-self: flex-start;
+      margin-bottom: 6px;
+    }
+
+    .s5-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 6px;
+    }
+
+    .s5-resp {
+      font-size: 13px;
+      line-height: 1.38;
+      color: var(--muted);
+      background: var(--subtle);
+      border-left: 3px solid var(--primary);
+      padding: 8px 10px;
+      border-radius: 0 8px 8px 0;
+    }
+
+    .limitation-banner {
+      background: var(--mod-bg);
+      border: 1px solid #DFB96E;
+      border-radius: 12px;
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+
+    .limitation-banner strong {
+      color: var(--mod-fg);
+      font-size: 13.5px;
+    }
+
+    .limitation-banner p {
+      font-size: 13px;
+      color: #4A3306;
+      line-height: 1.32;
+    }
+
+    /* Slide 6 Specific */
+    .s6-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .ref-group {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .ref-group h3 {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--primary-dark);
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .ref-item {
+      padding: 7px 10px;
+      background: var(--subtle);
+      border-radius: 9px;
+      border: 1px solid #E2DCCD;
+    }
+
+    .ref-title {
+      font-size: 12.6px;
+      font-weight: 700;
+      color: var(--text);
+      line-height: 1.28;
+    }
+
+    .ref-meta {
+      font-size: 11.4px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .ref-url {
+      font-size: 11px;
+      color: var(--primary-dark);
+      text-decoration: none;
+      word-break: break-all;
+      display: inline-block;
+      margin-top: 2px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ==================== SLIDE 1: THE PROBLEM ==================== -->
+  <section class="slide" id="slide-1">
+    <div class="slide-header">
+      <span class="kicker">01 / The Problem</span>
+      <span class="brand-mark">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+          <path d="M12 2L4 5.5V11.5C4 16.8 7.4 21.6 12 23C16.6 21.6 20 16.8 20 11.5V5.5L12 2Z" fill="#546B41"/>
+          <path d="M16.5 8.5C12.5 8.5 9.5 11.2 9 15.2C13 15 16 12.5 16.5 8.5Z" fill="#D5EAB2"/>
+        </svg>
+        EnviroWatch
+      </span>
+    </div>
+
+    <h1 class="slide-title">Environmental Problems Are Often Reported, But Rarely Connected to Action.</h1>
+
+    <div class="s1-grid">
+      <div class="s1-list">
+        <div class="s1-item">
+          <div class="icon-box">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>
+            </svg>
+          </div>
+          <div>
+            <h3>Unnoticed Neighbourhood Hazards</h3>
+            <p>Garbage accumulation, open sewage, stagnant water, and improper waste disposal frequently go unrecorded.</p>
+          </div>
+        </div>
+
+        <div class="s1-item">
+          <div class="icon-box">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/>
+            </svg>
+          </div>
+          <div>
+            <h3>No Simple Citizen Tracking</h3>
+            <p>Citizens lack an easy, trustworthy way to report hazards and track whether issues are actually resolved.</p>
+          </div>
+        </div>
+
+        <div class="s1-item">
+          <div class="icon-box">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
+            </svg>
+          </div>
+          <div>
+            <h3>Noise Obscures Genuine Risks</h3>
+            <p>Minor litter and serious environmental hazards are often treated alike, drowning out urgent local hotspots.</p>
+          </div>
+        </div>
+
+        <div class="s1-item">
+          <div class="icon-box">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="10" r="3"/><path d="M12 21.7C17.3 17 20 13 20 10a8 8 0 1 0-16 0c0 3 2.7 7 8 11.7z"/>
+            </svg>
+          </div>
+          <div>
+            <h3>Geographic Blind Spots for NGOs</h3>
+            <p>Environmental NGOs lack timely, verified, geographically clustered data on where cleanup help is needed most.</p>
+          </div>
+        </div>
+
+        <div class="s1-item">
+          <div class="icon-box">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+            </svg>
+          </div>
+          <div>
+            <h3>Disconnected Community Help</h3>
+            <p>Citizens who want to participate struggle to discover legitimate, supervised community cleanup opportunities.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="s1-visual">
+        <!-- Neighbourhood environmental hazard illustration -->
+        <div class="card" style="padding: 14px; flex: 1; display: flex; flex-direction: column; justify-content: space-between;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+            <span style="font-size:13px; font-weight:700; color:var(--primary-dark);">Typical Neighbourhood Gap</span>
+            <span class="pill pill-mod">Unverified &amp; Unresolved</span>
+          </div>
+
+          <svg viewBox="0 0 460 210" width="100%" height="200" xmlns="http://www.w3.org/2000/svg">
+            <!-- Sky & ground -->
+            <rect x="0" y="0" width="460" height="210" rx="12" fill="#FAF3E7"/>
+            <rect x="0" y="138" width="460" height="72" rx="0" fill="#E6DEC9"/>
+            <!-- Buildings -->
+            <rect x="24" y="48" width="76" height="90" rx="4" fill="#D9D2C0" stroke="#B6B09E"/>
+            <rect x="38" y="64" width="16" height="18" rx="2" fill="#FAF3E7"/>
+            <rect x="66" y="64" width="16" height="18" rx="2" fill="#FAF3E7"/>
+            <rect x="38" y="94" width="16" height="18" rx="2" fill="#FAF3E7"/>
+            <rect x="66" y="94" width="16" height="18" rx="2" fill="#FAF3E7"/>
+
+            <rect x="114" y="34" width="92" height="104" rx="4" fill="#CFC7B4" stroke="#B6B09E"/>
+            <rect x="128" y="52" width="18" height="20" rx="2" fill="#FAF3E7"/>
+            <rect x="158" y="52" width="18" height="20" rx="2" fill="#FAF3E7"/>
+            <rect x="128" y="84" width="18" height="20" rx="2" fill="#FAF3E7"/>
+            <rect x="158" y="84" width="18" height="20" rx="2" fill="#FAF3E7"/>
+
+            <!-- Tree -->
+            <rect x="405" y="102" width="10" height="36" fill="#7C6A53"/>
+            <circle cx="410" cy="84" r="24" fill="#8AA072"/>
+
+            <!-- Overflowing waste bin -->
+            <rect x="245" y="102" width="38" height="38" rx="4" fill="#6B7065"/>
+            <rect x="241" y="98" width="46" height="6" rx="2" fill="#44483F"/>
+            <circle cx="256" cy="92" r="7" fill="#C49A6C"/>
+            <circle cx="272" cy="93" r="6" fill="#9E382B" opacity="0.75"/>
+            <ellipse cx="295" cy="140" rx="18" ry="6" fill="#8A5A00" opacity="0.45"/>
+
+            <!-- Blocked drain & stagnant water -->
+            <rect x="315" y="142" width="44" height="16" rx="3" fill="#5D6257"/>
+            <line x1="323" y1="142" x2="323" y2="158" stroke="#E6DEC9" stroke-width="2"/>
+            <line x1="333" y1="142" x2="333" y2="158" stroke="#E6DEC9" stroke-width="2"/>
+            <line x1="343" y1="142" x2="343" y2="158" stroke="#E6DEC9" stroke-width="2"/>
+            <ellipse cx="337" cy="176" rx="68" ry="16" fill="#3B5F6E" opacity="0.35" stroke="#3B5F6E" stroke-width="1.5"/>
+            <text x="337" y="180" text-anchor="middle" font-size="10.5" font-weight="600" fill="#2A4450">Stagnant Water &amp; Blocked Drain</text>
+
+            <!-- Citizen taking photo -->
+            <circle cx="72" cy="136" r="10" fill="#546B41"/>
+            <rect x="64" y="148" width="16" height="28" rx="6" fill="#546B41"/>
+            <rect x="82" y="146" width="10" height="15" rx="2" fill="#1E1B14"/>
+            <text x="72" y="192" text-anchor="middle" font-size="10.5" font-weight="600" fill="#44483F">Citizen Reports</text>
+          </svg>
+
+          <!-- Disconnected nodes diagram -->
+          <div style="background:var(--subtle); border:1px solid var(--border); border-radius:10px; padding:12px;">
+            <div style="font-size:12px; font-weight:700; color:var(--text); margin-bottom:8px;">Why Action Stalls Today</div>
+            <svg viewBox="0 0 430 88" width="100%" height="88" xmlns="http://www.w3.org/2000/svg">
+              <rect x="4" y="12" width="104" height="44" rx="9" fill="#FFFFFF" stroke="#C4C8BB"/>
+              <text x="56" y="31" text-anchor="middle" font-size="12" font-weight="700" fill="#1E1B14">Citizens</text>
+              <text x="56" y="46" text-anchor="middle" font-size="10" fill="#6B7065">See local hazards</text>
+
+              <line x1="112" y1="34" x2="156" y2="34" stroke="#9E382B" stroke-width="2" stroke-dasharray="4 3"/>
+              <circle cx="134" cy="34" r="9" fill="#FCECE9" stroke="#9E382B"/>
+              <text x="134" y="38" text-anchor="middle" font-size="11" font-weight="700" fill="#9E382B">×</text>
+
+              <rect x="160" y="12" width="110" height="44" rx="9" fill="#FFFFFF" stroke="#C4C8BB"/>
+              <text x="215" y="31" text-anchor="middle" font-size="12" font-weight="700" fill="#1E1B14">Noisy Reports</text>
+              <text x="215" y="46" text-anchor="middle" font-size="10" fill="#6B7065">Litter mixed w/ risk</text>
+
+              <line x1="274" y1="34" x2="318" y2="34" stroke="#9E382B" stroke-width="2" stroke-dasharray="4 3"/>
+              <circle cx="296" cy="34" r="9" fill="#FCECE9" stroke="#9E382B"/>
+              <text x="296" y="38" text-anchor="middle" font-size="11" font-weight="700" fill="#9E382B">×</text>
+
+              <rect x="322" y="12" width="104" height="44" rx="9" fill="#FFFFFF" stroke="#C4C8BB"/>
+              <text x="374" y="31" text-anchor="middle" font-size="12" font-weight="700" fill="#1E1B14">Local NGOs</text>
+              <text x="374" y="46" text-anchor="middle" font-size="10" fill="#6B7065">Lack verified maps</text>
+
+              <text x="215" y="78" text-anchor="middle" font-size="11.5" font-weight="600" fill="#9E382B">Gap: Reporting is disconnected from verification, cleanups, and resolution tracking.</text>
+            </svg>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="slide-footer">
+      <span>EnviroWatch — Community Environmental Monitoring &amp; Verified Action</span>
+      <span>Slide 1 of 6</span>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 2: OUR SOLUTION ==================== -->
+  <section class="slide" id="slide-2">
+    <div class="slide-header">
+      <span class="kicker">02 / Our Solution</span>
+      <span class="brand-mark">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+          <path d="M12 2L4 5.5V11.5C4 16.8 7.4 21.6 12 23C16.6 21.6 20 16.8 20 11.5V5.5L12 2Z" fill="#546B41"/>
+          <path d="M16.5 8.5C12.5 8.5 9.5 11.2 9 15.2C13 15 16 12.5 16.5 8.5Z" fill="#D5EAB2"/>
+        </svg>
+        EnviroWatch
+      </span>
+    </div>
+
+    <h1 class="slide-title">Meet EnviroWatch — From Environmental Reporting to Community Action.</h1>
+
+    <!-- 7-Step Workflow Diagram -->
+    <div class="workflow-strip">
+      <div class="wf-step"><div class="wf-num">1. Capture</div><div class="wf-label">In-App Camera</div></div>
+      <div class="wf-step"><div class="wf-num">2. AI Screening</div><div class="wf-label">Groq Vision</div></div>
+      <div class="wf-step"><div class="wf-num">3. Verification</div><div class="wf-label">Human &amp; NGO</div></div>
+      <div class="wf-step"><div class="wf-num">4. Risk Map</div><div class="wf-label">Cluster &amp; Score</div></div>
+      <div class="wf-step"><div class="wf-num">5. NGO Action</div><div class="wf-label">Approved Cleanups</div></div>
+      <div class="wf-step"><div class="wf-num">6. Cleanup</div><div class="wf-label">Community Shifts</div></div>
+      <div class="wf-step"><div class="wf-num">7. Resolution</div><div class="wf-label">Reassessment</div></div>
+    </div>
+
+    <div class="s2-body">
+      <div class="s2-left">
+        <div class="s2-cards">
+          <div class="s2-card">
+            <h3>1–2. Camera Capture &amp; Fingerprinting</h3>
+            <ul>
+              <li><strong>Camera-only</strong> reporting (no gallery picker) with offline <code>sqflite</code> drafts &amp; GPS.</li>
+              <li>Pre-AI EXIF/GPS strip &amp; layered hashing (SHA-256, pixel hash, pHash, crop-resistant) blocks duplicates.</li>
+            </ul>
+          </div>
+
+          <div class="s2-card">
+            <h3>3. Groq Vision AI Screening</h3>
+            <ul>
+              <li>Single-call LangGraph (<code>qwen/qwen3.8-27b</code>) screens visible hazards into:</li>
+              <li><strong>Reportable</strong> · <strong>Not reportable / low priority</strong> · <strong>Uncertain / human review</strong>.</li>
+            </ul>
+          </div>
+
+          <div class="s2-card">
+            <h3>4–5. Risk Map &amp; NGO Verification</h3>
+            <ul>
+              <li>Verified reports cluster deterministically (<code>100m</code>, <code>48h</code>) on a <code>200m</code> privacy grid.</li>
+              <li>NGOs independently verify hazards and propose funded cleanup projects.</li>
+            </ul>
+          </div>
+
+          <div class="s2-card">
+            <h3>6–8. Cleanups &amp; Verified Resolution</h3>
+            <ul>
+              <li>Citizens register, complete safety training, and log verified attendance &amp; hours.</li>
+              <li>Completed sites enter <strong>reassessment</strong> rather than auto-marking safe.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="anti-abuse-banner">
+          <div class="icon-box" style="background:#546B41; color:#FFFFFF;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            </svg>
+          </div>
+          <div>
+            <strong>Zero Cash-for-Reporting — Why EnviroWatch Never Rewards Pollution</strong>
+            <p>No payment for uploading photos, reports, or kg of waste. NGOs manage compensation for independently approved work. Original reporters may volunteer unpaid on their own incident and remain eligible for paid shifts on other approved projects.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Real App Screenshot -->
+      <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; min-height:0;">
+        <div class="phone-frame" style="width:216px; height:430px;">
+          <div class="phone-screen">
+            <img src="../../.stitch/source/ai-analysis-results-submit.png" alt="EnviroWatch AI Analysis Review Screen" />
+          </div>
+        </div>
+        <span style="font-size:11px; color:var(--hint); text-align:center;">Actual UI: AI Reportability Review (Stitch Approved Baseline)</span>
+      </div>
+    </div>
+
+    <div class="slide-footer">
+      <span>EnviroWatch — D-014 Architecture: FastAPI + LangGraph + Groq Vision + Supabase PostGIS + Flutter</span>
+      <span>Slide 2 of 6</span>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 3: BENEFITS ==================== -->
+  <section class="slide" id="slide-3">
+    <div class="slide-header">
+      <span class="kicker">03 / Stakeholder Value</span>
+      <span class="brand-mark">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+          <path d="M12 2L4 5.5V11.5C4 16.8 7.4 21.6 12 23C16.6 21.6 20 16.8 20 11.5V5.5L12 2Z" fill="#546B41"/>
+          <path d="M16.5 8.5C12.5 8.5 9.5 11.2 9 15.2C13 15 16 12.5 16.5 8.5Z" fill="#D5EAB2"/>
+        </svg>
+        EnviroWatch
+      </span>
+    </div>
+
+    <h1 class="slide-title">Creating Value for Citizens, NGOs and Communities.</h1>
+
+    <div class="s3-body">
+      <div class="s3-cols">
+        <!-- Citizens -->
+        <div class="s3-col">
+          <div class="s3-col-head">
+            <div class="icon-box">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+              </svg>
+            </div>
+            <h3>Citizens</h3>
+          </div>
+          <ul>
+            <li>Report meaningful environmental hazards in seconds.</li>
+            <li>Track report review and cleanup resolution progress.</li>
+            <li>Discover legitimate, supervised cleanup opportunities.</li>
+            <li>Gain environmental safety &amp; waste-management training.</li>
+            <li>Earn certificates, verified hours &amp; recognition-only badges.</li>
+            <li>Receive compensation for eligible, verified NGO cleanup work.</li>
+          </ul>
+          <div class="s3-note">Badges are recognition-only — never redeemable for cash or rewards.</div>
+        </div>
+
+        <!-- NGOs -->
+        <div class="s3-col">
+          <div class="s3-col-head">
+            <div class="icon-box">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/>
+              </svg>
+            </div>
+            <h3>NGOs</h3>
+          </div>
+          <ul>
+            <li>Discover and review geographically organized reports.</li>
+            <li>Identify potential environmental hotspots from clustered data.</li>
+            <li>Find and onboard interested community participants.</li>
+            <li>Organize supervised cleanup activities with safety terms.</li>
+            <li>Record attendance, completion &amp; project expenditure cleanly.</li>
+          </ul>
+          <div class="s3-note">Independent platform reviewers approve project funding for transparency.</div>
+        </div>
+
+        <!-- Communities -->
+        <div class="s3-col">
+          <div class="s3-col-head">
+            <div class="icon-box">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+              </svg>
+            </div>
+            <h3>Communities</h3>
+          </div>
+          <ul>
+            <li>Clearer, privacy-safe visibility of neighbourhood hazards.</li>
+            <li>Stronger connection between residents and local organizations.</li>
+            <li>Higher trust in community environmental participation.</li>
+            <li>Ongoing tracking of verified environmental improvements.</li>
+          </ul>
+          <div class="s3-note">Exact reporter GPS stays private; public maps use a 200m grid snap.</div>
+        </div>
+      </div>
+
+      <!-- Real Cleanups Screenshot -->
+      <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; min-height:0;">
+        <div class="phone-frame" style="width:240px; height:510px;">
+          <div class="phone-screen">
+            <img src="../../.stitch/candidates/cleanups-candidate.png" alt="EnviroWatch Community Cleanups Screen" />
+          </div>
+        </div>
+        <span style="font-size:11px; color:var(--hint); text-align:center;">Actual UI: NGO-Led Community Cleanups</span>
+      </div>
+    </div>
+
+    <div class="slide-footer">
+      <span>EnviroWatch — Aligning Citizen Stewardship, NGO Coordination &amp; Neighbourhood Transparency</span>
+      <span>Slide 3 of 6</span>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 4: EXPECTED IMPACT ==================== -->
+  <section class="slide" id="slide-4">
+    <div class="slide-header">
+      <span class="kicker">04 / Expected Impact</span>
+      <span class="brand-mark">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+          <path d="M12 2L4 5.5V11.5C4 16.8 7.4 21.6 12 23C16.6 21.6 20 16.8 20 11.5V5.5L12 2Z" fill="#546B41"/>
+          <path d="M16.5 8.5C12.5 8.5 9.5 11.2 9 15.2C13 15 16 12.5 16.5 8.5Z" fill="#D5EAB2"/>
+        </svg>
+        EnviroWatch
+      </span>
+    </div>
+
+    <h1 class="slide-title">Turning Individual Reports into Collective Environmental Action.</h1>
+
+    <!-- 4 Impact Levels -->
+    <div class="s4-levels">
+      <div class="s4-level">
+        <span class="s4-level-num">1. EARLY IDENTIFICATION</span>
+        <h3>Spot Real Hazards Early</h3>
+        <ul>
+          <li>Identify meaningful concerns through community reporting.</li>
+          <li>Detect spatial concentrations via clustering &amp; risk scoring.</li>
+        </ul>
+      </div>
+
+      <div class="s4-level">
+        <span class="s4-level-num">2. INFORMED RESPONSE</span>
+        <h3>Prioritize NGO Action</h3>
+        <ul>
+          <li>Help NGOs understand reported issues with AI &amp; evidence.</li>
+          <li>Prioritize verification and organize scoped cleanups.</li>
+        </ul>
+      </div>
+
+      <div class="s4-level">
+        <span class="s4-level-num">3. COMMUNITY PARTICIPATION</span>
+        <h3>Mobilize Verified Help</h3>
+        <ul>
+          <li>Connect residents to genuine local environmental work.</li>
+          <li>Provide training, experience &amp; fair compensated shifts.</li>
+        </ul>
+      </div>
+
+      <div class="s4-level">
+        <span class="s4-level-num">4. MEASURABLE IMPROVEMENT</span>
+        <h3>Sustain Resolved Sites</h3>
+        <ul>
+          <li>Track independently verified cleanup completion.</li>
+          <li>Monitor whether locations remain resolved after cleanup.</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- Before/After Illustration + Intended Indicators -->
+    <div class="s4-bottom">
+      <div class="card" style="display:flex; flex-direction:column; justify-content:space-between;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <h3 style="font-size:15px; font-weight:700; color:var(--primary-dark);">Conceptual Location Lifecycle (Before → After)</h3>
+          <span class="pill pill-info">Conceptual Illustration</span>
+        </div>
+
+        <svg viewBox="0 0 580 185" width="100%" height="230" xmlns="http://www.w3.org/2000/svg" style="margin:auto 0;">
+          <!-- BEFORE PANEL -->
+          <rect x="6" y="10" width="235" height="165" rx="12" fill="#FCECE9" stroke="#DFB1AA"/>
+          <text x="20" y="32" font-size="12" font-weight="700" fill="#9E382B">BEFORE: Unresolved Hotspot</text>
+          <rect x="20" y="96" width="207" height="64" rx="8" fill="#E6DEC9"/>
+          <!-- Waste & stagnant water -->
+          <rect x="42" y="72" width="32" height="32" rx="4" fill="#6B7065"/>
+          <circle cx="52" cy="67" r="6" fill="#9E382B" opacity="0.75"/>
+          <circle cx="64" cy="68" r="5" fill="#8A5A00" opacity="0.75"/>
+          <ellipse cx="145" cy="128" rx="52" ry="15" fill="#3B5F6E" opacity="0.4" stroke="#3B5F6E"/>
+          <rect x="132" y="102" width="26" height="12" rx="2" fill="#5D6257"/>
+          <text x="123" y="152" text-anchor="middle" font-size="10.5" font-weight="600" fill="#44483F">Clustered reports · High Risk</text>
+
+          <!-- MIDDLE ARROW -->
+          <line x1="252" y1="92" x2="322" y2="92" stroke="#546B41" stroke-width="3"/>
+          <polygon points="322,85 335,92 322,99" fill="#546B41"/>
+          <rect x="250" y="54" width="84" height="28" rx="6" fill="#D5EAB2"/>
+          <text x="292" y="72" text-anchor="middle" font-size="10.5" font-weight="700" fill="#3B4C23">NGO Cleanup</text>
+
+          <!-- AFTER PANEL -->
+          <rect x="342" y="10" width="232" height="165" rx="12" fill="#EFF0DD" stroke="#B6C69F"/>
+          <text x="356" y="32" font-size="12" font-weight="700" fill="#3D532B">AFTER: Cleaned &amp; Reassessed</text>
+          <rect x="356" y="96" width="204" height="64" rx="8" fill="#E6DEC9"/>
+          <!-- Clean drain & tree -->
+          <rect x="380" y="74" width="30" height="30" rx="4" fill="#546B41"/>
+          <rect x="377" y="70" width="36" height="5" rx="2" fill="#3D532B"/>
+          <rect x="462" y="102" width="28" height="12" rx="2" fill="#5D6257"/>
+          <circle cx="525" cy="80" r="16" fill="#546B41"/>
+          <rect x="522" y="94" width="6" height="18" fill="#7C6A53"/>
+          <text x="458" y="152" text-anchor="middle" font-size="10.5" font-weight="600" fill="#3D532B">Attendance verified · Reassessed</text>
+        </svg>
+      </div>
+
+      <div class="card" style="display:flex; flex-direction:column; justify-content:space-between;">
+        <div>
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h3 style="font-size:15px; font-weight:700; color:var(--primary-dark);">Measurable Indicators We Intend to Track</h3>
+            <span class="pill pill-low">Prototype Stage</span>
+          </div>
+          <p style="font-size:12.2px; color:var(--muted); margin-top:4px;">
+            Implemented prototype capabilities are ready for field trials; no fabricated national metrics or claimed live cleanup totals are presented.
+          </p>
+
+          <div class="metrics-grid">
+            <div class="metric-chip"><span class="metric-dot"></span>Verified environmental reports</div>
+            <div class="metric-chip"><span class="metric-dot"></span>Reports reviewed by NGOs</div>
+            <div class="metric-chip"><span class="metric-dot"></span>Cleanup projects approved</div>
+            <div class="metric-chip"><span class="metric-dot"></span>Verified participant attendance</div>
+            <div class="metric-chip"><span class="metric-dot"></span>Completed cleanup projects</div>
+            <div class="metric-chip"><span class="metric-dot"></span>Locations reassessed post-cleanup</div>
+          </div>
+        </div>
+
+        <div style="background:var(--elevated); border-radius:9px; padding:8px 11px; font-size:12px; color:var(--text);">
+          <strong>Prototype vs. Future Impact:</strong> Auth, camera capture, Groq screening, clustering, map, and cleanup APIs are built; live field adoption metrics will be measured during deployment.
+        </div>
+      </div>
+    </div>
+
+    <div class="slide-footer">
+      <span>EnviroWatch — Evidence-First Impact Measurement Without Inflated Claims</span>
+      <span>Slide 4 of 6</span>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 5: CHALLENGES & SAFEGUARDS ==================== -->
+  <section class="slide" id="slide-5">
+    <div class="slide-header">
+      <span class="kicker">05 / Trust &amp; Safeguards</span>
+      <span class="brand-mark">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+          <path d="M12 2L4 5.5V11.5C4 16.8 7.4 21.6 12 23C16.6 21.6 20 16.8 20 11.5V5.5L12 2Z" fill="#546B41"/>
+          <path d="M16.5 8.5C12.5 8.5 9.5 11.2 9 15.2C13 15 16 12.5 16.5 8.5Z" fill="#D5EAB2"/>
+        </svg>
+        EnviroWatch
+      </span>
+    </div>
+
+    <h1 class="slide-title">Building Trust in Environmental Reporting and Community Action.</h1>
+
+    <div class="s5-grid">
+      <div class="s5-card">
+        <div>
+          <span class="s5-challenge">Challenge 1</span>
+          <div class="s5-title">Fake or Reused Photographs</div>
+        </div>
+        <div class="s5-resp">
+          <strong>Response:</strong> Camera-only capture (no gallery upload), capture provenance, EXIF stripping, and pre-AI layered fingerprinting (SHA-256, pixel hash, pHash, crop-resistant hash).
+        </div>
+      </div>
+
+      <div class="s5-card">
+        <div>
+          <span class="s5-challenge">Challenge 2</span>
+          <div class="s5-title">False or Insignificant Reports</div>
+        </div>
+        <div class="s5-resp">
+          <strong>Response:</strong> Groq AI reportability screening blocks minor litter (<code>not_reportable</code>), routes uncertain cases to human review, and requires independent NGO verification.
+        </div>
+      </div>
+
+      <div class="s5-card">
+        <div>
+          <span class="s5-challenge">Challenge 3</span>
+          <div class="s5-title">GPS Spoofing &amp; False Locations</div>
+        </div>
+        <div class="s5-resp">
+          <strong>Response:</strong> Foreground-only GPS accuracy checks, capture timestamps, mock-location telemetry signals, and reviewer/NGO evidence inspection.
+        </div>
+      </div>
+
+      <div class="s5-card">
+        <div>
+          <span class="s5-challenge">Challenge 4</span>
+          <div class="s5-title">Reward Abuse</div>
+        </div>
+        <div class="s5-resp">
+          <strong>Response:</strong> Zero payments for photos or reports. Paid compensation is tied strictly to independently approved NGO cleanups, with DB triggers blocking original-reporter payouts.
+        </div>
+      </div>
+
+      <div class="s5-card">
+        <div>
+          <span class="s5-challenge">Challenge 5</span>
+          <div class="s5-title">NGO Funding Misuse</div>
+        </div>
+        <div class="s5-resp">
+          <strong>Response:</strong> Independent reviewer funding approval (no self-approval), explicit project budgets, supervisor attendance records, and auditable completion logs.
+        </div>
+      </div>
+
+      <div class="s5-card">
+        <div>
+          <span class="s5-challenge">Challenge 6</span>
+          <div class="s5-title">Privacy &amp; Connectivity</div>
+        </div>
+        <div class="s5-resp">
+          <strong>Response:</strong> Exact coordinates hidden behind a <code>200m</code> public grid, private Supabase Storage with 120s signed URLs, and durable offline <code>sqflite</code> report drafts.
+        </div>
+      </div>
+    </div>
+
+    <div class="limitation-banner">
+      <div class="icon-box" style="background:#8A5A00; color:#FFFFFF;">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+        </svg>
+      </div>
+      <div>
+        <strong>Important Limitation:</strong>
+        <p style="display:inline;">AI image analysis cannot chemically prove toxicity, guarantee image authenticity, or independently establish that an environmental incident exists. Human and NGO verification remains essential.</p>
+      </div>
+    </div>
+
+    <div class="slide-footer">
+      <span>EnviroWatch — Defense-in-Depth Across Mobile, API, AI &amp; PostgreSQL Triggers</span>
+      <span>Slide 5 of 6</span>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 6: REFERENCES ==================== -->
+  <section class="slide" id="slide-6">
+    <div class="slide-header">
+      <span class="kicker">06 / References</span>
+      <span class="brand-mark">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+          <path d="M12 2L4 5.5V11.5C4 16.8 7.4 21.6 12 23C16.6 21.6 20 16.8 20 11.5V5.5L12 2Z" fill="#546B41"/>
+          <path d="M16.5 8.5C12.5 8.5 9.5 11.2 9 15.2C13 15 16 12.5 16.5 8.5Z" fill="#D5EAB2"/>
+        </svg>
+        EnviroWatch
+      </span>
+    </div>
+
+    <h1 class="slide-title">Technology and Research Foundations.</h1>
+
+    <div class="s6-grid">
+      <!-- Left Column: Technical & Geospatial -->
+      <div class="ref-group">
+        <h3>AI, Mobile Capture &amp; Geospatial Standards</h3>
+
+        <div class="ref-item">
+          <div class="ref-title">Images and Vision Documentation (GroqDocs)</div>
+          <div class="ref-meta">Groq, Inc. · Accessed: 2026-12-06</div>
+          <a class="ref-url" href="https://console.groq.com/docs/vision">https://console.groq.com/docs/vision</a>
+        </div>
+
+        <div class="ref-item">
+          <div class="ref-title">image_picker &amp; camera Packages (Official Flutter Plugins)</div>
+          <div class="ref-meta">Flutter Team (flutter.dev) / pub.dev · Accessed: 2026-12-06</div>
+          <a class="ref-url" href="https://pub.dev/packages/image_picker">https://pub.dev/packages/image_picker</a> · <a class="ref-url" href="https://pub.dev/packages/camera">https://pub.dev/packages/camera</a>
+        </div>
+
+        <div class="ref-item">
+          <div class="ref-title">CameraX Overview (Modern Android Camera Lifecycle)</div>
+          <div class="ref-meta">Android Developers (Google) · Accessed: 2026-12-06</div>
+          <a class="ref-url" href="https://developer.android.com/media/camera/camerax">https://developer.android.com/media/camera/camerax</a>
+        </div>
+
+        <div class="ref-item">
+          <div class="ref-title">PostGIS: Geo Queries &amp; PostgreSQL Spatial Extensions</div>
+          <div class="ref-meta">Supabase Documentation · Accessed: 2026-12-06</div>
+          <a class="ref-url" href="https://supabase.com/docs/guides/database/extensions/postgis">https://supabase.com/docs/guides/database/extensions/postgis</a>
+        </div>
+
+        <div class="ref-item">
+          <div class="ref-title">OpenStreetMap Tile Usage Policy</div>
+          <div class="ref-meta">OpenStreetMap Foundation (OSMF) Operations · Accessed: 2026-12-06</div>
+          <a class="ref-url" href="https://operations.osmfoundation.org/policies/tiles/">https://operations.osmfoundation.org/policies/tiles/</a>
+        </div>
+      </div>
+
+      <!-- Right Column: Regulation & Peer-Reviewed Research -->
+      <div class="ref-group">
+        <h3>Indian Waste Regulation &amp; Peer-Reviewed Research</h3>
+
+        <div class="ref-item">
+          <div class="ref-title">Solid Waste Management Rules, 2016 &amp; Centralized SWM Portal</div>
+          <div class="ref-meta">Ministry of Environment, Forest and Climate Change (MoEF&amp;CC) / Central Pollution Control Board (CPCB) · Accessed: 2026-12-06</div>
+          <a class="ref-url" href="https://swmp.cpcb.gov.in/">https://swmp.cpcb.gov.in/</a> · <a class="ref-url" href="https://cpcb.nic.in">https://cpcb.nic.in</a>
+        </div>
+
+        <div class="ref-item">
+          <div class="ref-title">Interventions of citizen science for mitigation and management of plastic pollution: Understanding sustainable development goals, policies, and regulations</div>
+          <div class="ref-meta">Sinha, R. K., Kumar, R., Phartyal, S. S., &amp; Sharma, P. · <em>Science of The Total Environment</em>, Vol. 955, 176621 (2024) · Accessed: 2026-12-06</div>
+          <a class="ref-url" href="https://doi.org/10.1016/j.scitotenv.2024.176621">https://doi.org/10.1016/j.scitotenv.2024.176621</a>
+        </div>
+
+        <div class="ref-item">
+          <div class="ref-title">Citizen Science Impact on Environmental Monitoring towards SDGs Indicators: The CASE of SIMILE Project</div>
+          <div class="ref-meta"><em>Water</em> (MDPI), Vol. 14, Issue 13, 2079 (2022) · Accessed: 2026-12-06</div>
+          <a class="ref-url" href="https://doi.org/10.3390/w14132079">https://doi.org/10.3390/w14132079</a>
+        </div>
+
+        <div class="card-subtle" style="margin-top:auto; padding:11px 13px;">
+          <div style="font-size:12.5px; font-weight:700; color:var(--primary-dark); margin-bottom:3px;">Central Story</div>
+          <div style="font-size:12.4px; color:var(--text); line-height:1.35;">
+            EnviroWatch connects environmental reporting with meaningful, verified community action — filtering out noise, protecting privacy, and never rewarding the creation of pollution.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="slide-footer">
+      <span>EnviroWatch — All cited URLs verified on 2026-12-06 · Full reference list in docs/deliverables/REFERENCES.md</span>
+      <span>Slide 6 of 6</span>
+    </div>
+  </section>
+
+</body>
+</html>

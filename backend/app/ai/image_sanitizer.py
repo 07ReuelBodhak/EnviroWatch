@@ -119,15 +119,14 @@ async def read_upload_bytes(
     return bytes(buffer)
 
 
-def sanitize_image_bytes(
+def _decode_validated_image(
     raw_bytes: bytes,
     *,
-    max_bytes: int = DEFAULT_MAX_IMAGE_BYTES,
-    max_pixels: int = MAX_IMAGE_PIXELS,
-    max_dimension: int = MAX_IMAGE_DIMENSION,
-    max_output_edge: int = MAX_OUTPUT_EDGE,
-) -> SanitizedImage:
-    """Validate, EXIF-transpose, strip metadata, and re-encode JPEG/PNG/WebP bytes."""
+    max_bytes: int,
+    max_pixels: int,
+    max_dimension: int,
+) -> tuple[str, Image.Image]:
+    """Validate magic bytes, dimensions, decompression limits, and EXIF-transpose."""
     if not raw_bytes:
         raise UnsupportedImageError("Image file is empty")
     if len(raw_bytes) > max_bytes:
@@ -179,6 +178,25 @@ def sanitize_image_bytes(
     finally:
         Image.MAX_IMAGE_PIXELS = previous_max_pixels
 
+    return magic_format, transposed
+
+
+def sanitize_image_bytes(
+    raw_bytes: bytes,
+    *,
+    max_bytes: int = DEFAULT_MAX_IMAGE_BYTES,
+    max_pixels: int = MAX_IMAGE_PIXELS,
+    max_dimension: int = MAX_IMAGE_DIMENSION,
+    max_output_edge: int = MAX_OUTPUT_EDGE,
+) -> SanitizedImage:
+    """Validate, EXIF-transpose, strip metadata, and re-encode JPEG/PNG/WebP bytes."""
+    magic_format, transposed = _decode_validated_image(
+        raw_bytes,
+        max_bytes=max_bytes,
+        max_pixels=max_pixels,
+        max_dimension=max_dimension,
+    )
+
     normalized = _normalize_output_mode(transposed, magic_format)
     resized = _downscale_if_needed(normalized, max_output_edge)
     resized.info.clear()
@@ -202,6 +220,46 @@ def sanitize_image_bytes(
         mime_type=FORMAT_TO_MIME[magic_format],
         width=out_width,
         height=out_height,
+        original_sha256=original_sha256,
+        image_rgb=image_rgb,
+    )
+
+
+def sanitize_avatar_bytes(
+    raw_bytes: bytes,
+    *,
+    max_bytes: int = DEFAULT_MAX_IMAGE_BYTES,
+    max_pixels: int = MAX_IMAGE_PIXELS,
+    max_dimension: int = MAX_IMAGE_DIMENSION,
+) -> SanitizedImage:
+    """Validate, EXIF-strip, and square-crop (512x512) a user avatar into JPEG or PNG."""
+    magic_format, transposed = _decode_validated_image(
+        raw_bytes,
+        max_bytes=max_bytes,
+        max_pixels=max_pixels,
+        max_dimension=max_dimension,
+    )
+    out_format = "PNG" if magic_format == "PNG" else "JPEG"
+    normalized = _normalize_output_mode(transposed, out_format)
+    fitted = ImageOps.fit(normalized, (512, 512), method=Image.Resampling.LANCZOS)
+    fitted.info.clear()
+
+    output = io.BytesIO()
+    if out_format == "PNG":
+        fitted.save(output, format="PNG", optimize=True)
+    else:
+        fitted.save(output, format="JPEG", quality=90, optimize=True)
+
+    sanitized_bytes = output.getvalue()
+    image_rgb = _to_rgb_image(fitted)
+    original_sha256 = hashlib.sha256(raw_bytes).hexdigest()
+
+    return SanitizedImage(
+        raw_bytes=raw_bytes,
+        sanitized_bytes=sanitized_bytes,
+        mime_type=FORMAT_TO_MIME[out_format],
+        width=512,
+        height=512,
         original_sha256=original_sha256,
         image_rgb=image_rgb,
     )

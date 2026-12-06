@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:envirowatch/core/network/api_client.dart';
 import 'package:envirowatch/core/theme/app_theme.dart';
+import 'package:envirowatch/features/map/hotspot_detail_sheet.dart';
 import 'package:envirowatch/features/map/map_controller.dart';
 import 'package:envirowatch/features/map/map_tab_screen.dart';
 import 'package:envirowatch/features/report/location_service.dart';
@@ -220,5 +221,83 @@ void main() {
       expect(find.byKey(const Key('map_empty_pill')), findsOneWidget);
       controller.dispose();
     });
+
+    testWidgets(
+      'HotspotDetailSheet renders remediationStatus pill and requiresReassessment notice',
+      (tester) async {
+        final api = ApiClient(
+          baseUrl: 'http://localhost:8000',
+          getAccessToken: () async => 'token-1',
+          refreshSession: () async => null,
+          httpClient: MockClient((request) async {
+            if (request.url.path == '/api/v1/hotspots/hs-reassess') {
+              return http.Response(
+                jsonEncode({
+                  'id': 'hs-reassess',
+                  'status': 'active',
+                  'primary_category': 'garbage_accumulation',
+                  'public_location': {'latitude': 19.08, 'longitude': 72.88},
+                  'extent_radius_m': 200,
+                  'report_count': 5,
+                  'distinct_user_count': 4,
+                  'priority': 'moderate',
+                  'rationale': 'Cleanup completed; awaiting field reassessment.',
+                  'limitations': ['Post-cleanup verification pending.'],
+                  'report_ids': ['r1', 'r2'],
+                  'started_at': '2026-12-05T08:00:00Z',
+                  'last_observed_at': '2026-12-06T08:00:00Z',
+                  'remediation_status': 'pending_reassessment',
+                  'requires_reassessment': true,
+                }),
+                200,
+              );
+            }
+            return http.Response(
+              jsonEncode({'data': [], 'meta': {'is_stale': false}}),
+              200,
+            );
+          }),
+        );
+
+        final controller = MapController(
+          apiClient: api,
+          locationService: _FakeLocationService(null),
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light(),
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => Center(
+                  child: FilledButton(
+                    onPressed: () => showHotspotDetailSheet(
+                      context: context,
+                      controller: controller,
+                      hotspotId: 'hs-reassess',
+                    ),
+                    child: const Text('Open'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('Open'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Pending Reassessment'), findsOneWidget);
+        expect(
+          find.byKey(const Key('reassessment_required_notice')),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Assessment Requires Reassessment'),
+          findsOneWidget,
+        );
+        controller.dispose();
+      },
+    );
   });
 }

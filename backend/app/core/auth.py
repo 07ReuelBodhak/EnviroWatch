@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 import logging
+from typing import Any
 from uuid import UUID
 
 from fastapi import Depends, Request
@@ -28,8 +29,8 @@ def _supabase_issuer(supabase_url: str | None) -> str | None:
     return f"{supabase_url.strip().rstrip('/')}/auth/v1"
 
 
-def verify_jwt_token(token: str, settings: Settings) -> UUID:
-    """Verify a Supabase JWT and return the authenticated user's UUID."""
+def verify_jwt_claims(token: str, settings: Settings) -> dict[str, Any]:
+    """Verify a Supabase JWT and return its decoded claims dictionary."""
     alg = settings.SUPABASE_JWT_ALGORITHM
     issuer = _supabase_issuer(settings.SUPABASE_URL)
 
@@ -45,6 +46,7 @@ def verify_jwt_token(token: str, settings: Settings) -> UUID:
                 algorithms=[alg],
                 audience=settings.SUPABASE_JWT_AUDIENCE,
                 issuer=issuer,
+                leeway=30,
                 options={"require": ["exp", "sub", "aud", "iss"]},
             )
         elif alg == "HS256":
@@ -62,17 +64,25 @@ def verify_jwt_token(token: str, settings: Settings) -> UUID:
                 algorithms=["HS256"],
                 audience=settings.SUPABASE_JWT_AUDIENCE,
                 issuer=issuer,
+                leeway=30,
                 options={"require": required_claims},
             )
         else:
             raise AuthError()
 
-        return UUID(str(payload["sub"]))
+        UUID(str(payload["sub"]))
+        return dict(payload)
     except AuthError:
         raise
     except (PyJWKClientError, PyJWTError, OSError, ValueError, KeyError) as exc:
         logger.warning("JWT verification failed: %s", type(exc).__name__)
         raise AuthError() from exc
+
+
+def verify_jwt_token(token: str, settings: Settings) -> UUID:
+    """Verify a Supabase JWT and return the authenticated user's UUID."""
+    claims = verify_jwt_claims(token, settings)
+    return UUID(str(claims["sub"]))
 
 
 def _resolve_settings(request: Request) -> Settings:
@@ -89,3 +99,16 @@ async def get_current_user_id(
         raise AuthError()
     settings = _resolve_settings(request)
     return verify_jwt_token(credentials.credentials, settings)
+
+
+async def get_current_user_email(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
+) -> str | None:
+    """Return authenticated user's email claim from verified JWT when present."""
+    if credentials is None or credentials.scheme.lower() != "bearer" or not credentials.credentials:
+        raise AuthError()
+    settings = _resolve_settings(request)
+    claims = verify_jwt_claims(credentials.credentials, settings)
+    email = claims.get("email")
+    return email.strip() if isinstance(email, str) and email.strip() else None

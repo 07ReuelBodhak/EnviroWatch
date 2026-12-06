@@ -42,9 +42,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             await close_db_pool(getattr(app.state, "db_pool", None))
 
+    allowed_origins = [
+        origin.strip()
+        for origin in (resolved_settings.ALLOWED_CORS_ORIGINS or "").split(",")
+        if origin.strip() and origin.strip() != "*"
+    ]
     app = FastAPI(title="EnviroWatch API", version="0.1.0", lifespan=lifespan)
     app.add_middleware(
         CORSMiddleware,
+        allow_origins=allowed_origins,
         allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$",
         allow_credentials=False,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],

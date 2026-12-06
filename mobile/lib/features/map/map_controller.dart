@@ -51,8 +51,8 @@ class MapController extends ChangeNotifier {
   });
 
   static const LatLng indiaCenter = LatLng(20.5937, 78.9629);
-  static const double indiaZoom = 5.0;
-  static const double userZoom = 14.0;
+  static const double indiaZoom = 4.6;
+  static const double userZoom = 13.5;
   static const double maxSpanDegrees = 10.0;
   static const Duration debounceDuration = Duration(milliseconds: 350);
 
@@ -61,11 +61,15 @@ class MapController extends ChangeNotifier {
 
   LatLng _initialCenter = indiaCenter;
   double _initialZoom = indiaZoom;
+  LatLng? _userLocation;
+  double? _userLocationAccuracyM;
+  bool _locationUnavailable = false;
   bool _hasInitializedLocation = false;
   bool _isLoading = false;
   bool _isLocating = false;
   bool _requiresZoomIn = false;
   String? _errorMessage;
+  String? _tileErrorMessage;
   List<MapHotspotFeature> _hotspots = const [];
   List<MapReportFeature> _reports = const [];
   final Set<String> _selectedCategories = <String>{};
@@ -78,11 +82,15 @@ class MapController extends ChangeNotifier {
 
   LatLng get initialCenter => _initialCenter;
   double get initialZoom => _initialZoom;
+  LatLng? get userLocation => _userLocation;
+  double? get userLocationAccuracyM => _userLocationAccuracyM;
+  bool get locationUnavailable => _locationUnavailable;
   bool get hasInitializedLocation => _hasInitializedLocation;
   bool get isLoading => _isLoading;
   bool get isLocating => _isLocating;
   bool get requiresZoomIn => _requiresZoomIn;
   String? get errorMessage => _errorMessage;
+  String? get tileErrorMessage => _tileErrorMessage;
   List<MapHotspotFeature> get hotspots => _hotspots;
   List<MapReportFeature> get reports => _reports;
   Set<String> get selectedCategories => Set.unmodifiable(_selectedCategories);
@@ -102,9 +110,15 @@ class MapController extends ChangeNotifier {
     if (_disposed) return null;
 
     if (fix != null) {
-      _initialCenter = LatLng(fix.latitude, fix.longitude);
+      _userLocation = LatLng(fix.latitude, fix.longitude);
+      _userLocationAccuracyM = fix.accuracyM;
+      _locationUnavailable = false;
+      _initialCenter = _userLocation!;
       _initialZoom = userZoom;
     } else {
+      _userLocation = null;
+      _userLocationAccuracyM = null;
+      _locationUnavailable = true;
       _initialCenter = indiaCenter;
       _initialZoom = indiaZoom;
     }
@@ -119,8 +133,15 @@ class MapController extends ChangeNotifier {
     notifyListeners();
     try {
       final fix = await locationService.getCurrentLocation();
-      if (_disposed || fix == null) return null;
-      return LatLng(fix.latitude, fix.longitude);
+      if (_disposed) return null;
+      if (fix == null) {
+        _locationUnavailable = true;
+        return null;
+      }
+      _userLocation = LatLng(fix.latitude, fix.longitude);
+      _userLocationAccuracyM = fix.accuracyM;
+      _locationUnavailable = false;
+      return _userLocation;
     } finally {
       if (!_disposed) {
         _isLocating = false;
@@ -205,9 +226,28 @@ class MapController extends ChangeNotifier {
     await _fetchFeatures(bounds);
   }
 
+  /// Records an OSM tile-loading failure separately from backend API errors.
+  void reportTileError() {
+    if (_disposed || _tileErrorMessage != null) return;
+    _tileErrorMessage = 'Map tiles unavailable. Incident markers remain active.';
+    notifyListeners();
+  }
+
+  /// Clears any transient OSM tile-loading notice.
+  void clearTileError() {
+    if (_disposed || _tileErrorMessage == null) return;
+    _tileErrorMessage = null;
+    notifyListeners();
+  }
+
   /// Fetches public-safe hotspot details from the backend.
   Future<HotspotDetail> fetchHotspotDetail(String hotspotId) {
     return apiClient.getHotspotDetail(hotspotId);
+  }
+
+  /// Fetches public-safe individual report details from the backend.
+  Future<PublicReportDetail> fetchReportDetail(String reportId) {
+    return apiClient.getReportDetail(reportId);
   }
 
   void _scheduleFetch(MapViewportBounds bounds) {

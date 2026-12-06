@@ -594,5 +594,593 @@ void main() {
       expect(updated.homeLocationApprox?.latitude, 19.08);
       expect(updated.radiusM, 3500);
     });
+
+    test('parses V2 ReportAnalysis, sends request_human_review, and parses hotspot remediation fields', () async {
+      final client = MockClient((request) async {
+        if (request.method == 'POST' && request.url.path == '/api/v1/reports') {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          expect(body['request_human_review'], true);
+          return http.Response(
+            jsonEncode({
+              'id': 'rep-v2',
+              'status': 'pending_human_review',
+              'category': 'open_sewage',
+              'observed_at': '2026-12-06T08:00:00Z',
+              'created_at': '2026-12-06T08:01:00Z',
+            }),
+            201,
+          );
+        }
+        if (request.method == 'GET' &&
+            request.url.path == '/api/v1/map/features') {
+          return http.Response(
+            jsonEncode({
+              'data': [
+                {
+                  'id': 'hs-v2',
+                  'feature_type': 'hotspot',
+                  'public_location': {'latitude': 19.08, 'longitude': 72.88},
+                  'extent_radius_m': 250,
+                  'priority': 'high',
+                  'report_count': 4,
+                  'categories': ['open_sewage'],
+                  'last_updated_at': '2026-12-06T08:00:00Z',
+                  'remediation_status': 'pending_reassessment',
+                  'requires_reassessment': true,
+                  'active_cleanup_project_id': 'cp-1',
+                },
+              ],
+              'meta': {'is_stale': false},
+            }),
+            200,
+          );
+        }
+        if (request.method == 'GET' &&
+            request.url.path == '/api/v1/hotspots/hs-v2') {
+          return http.Response(
+            jsonEncode({
+              'id': 'hs-v2',
+              'status': 'active',
+              'primary_category': 'open_sewage',
+              'public_location': {'latitude': 19.08, 'longitude': 72.88},
+              'extent_radius_m': 250,
+              'report_count': 4,
+              'distinct_user_count': 3,
+              'priority': 'high',
+              'rationale': 'Multiple open sewage reports.',
+              'limitations': ['Visual observation only.'],
+              'report_ids': ['r1', 'r2'],
+              'started_at': '2026-12-05T08:00:00Z',
+              'last_observed_at': '2026-12-06T08:00:00Z',
+              'remediation_status': 'pending_reassessment',
+              'requires_reassessment': true,
+              'active_cleanup_project_id': 'cp-1',
+            }),
+            200,
+          );
+        }
+        return http.Response('{}', 500);
+      });
+
+      final api = ApiClient(
+        baseUrl: 'http://localhost:8000',
+        getAccessToken: () async => 'token-1',
+        refreshSession: () async => null,
+        httpClient: client,
+      );
+
+      final v2Analysis = ReportAnalysis.fromJson({
+        'schema_version': '2',
+        'classification_status': 'classified',
+        'reportability': 'uncertain',
+        'hazard_certainty': 'visually_suspected_hazardous',
+        'ai_confidence': 'low',
+        'environmental_severity': 'high',
+        'waste_regulatory_hint': 'suspected_hazardous',
+        'requires_human_review': true,
+        'screening_explanation': 'Suspected chemical drums near drain.',
+        'observations': [
+          {
+            'category': 'open_sewage',
+            'description': 'Leaking drums beside open drain.',
+            'visual_evidence': ['rusted drums'],
+            'uncertainty': 'Cannot confirm chemical composition.',
+            'visible_material': 'rusted metal drums',
+            'approximate_scale': 'moderate_pile',
+            'improper_disposal_indicators': ['uncontained_leaking'],
+            'exposure_pathways': ['storm_drain_runoff'],
+            'hazardous_indicators': ['chemical_container_residue'],
+          },
+        ],
+        'limitations': ['Visual inspection only.'],
+      });
+
+      expect(v2Analysis.schemaVersion, '2');
+      expect(v2Analysis.reportability, 'uncertain');
+      expect(v2Analysis.hazardCertainty, 'visually_suspected_hazardous');
+      expect(v2Analysis.aiConfidence, 'low');
+      expect(v2Analysis.environmentalSeverity, 'high');
+      expect(v2Analysis.wasteRegulatoryHint, 'suspected_hazardous');
+      expect(v2Analysis.requiresHumanReview, isTrue);
+      expect(v2Analysis.screeningExplanation, contains('chemical drums'));
+      expect(v2Analysis.observations.first.visibleMaterial, 'rusted metal drums');
+      expect(v2Analysis.observations.first.approximateScale, 'moderate_pile');
+      expect(
+        v2Analysis.observations.first.hazardousIndicators,
+        contains('chemical_container_residue'),
+      );
+
+      final v1Analysis = ReportAnalysis.fromJson({
+        'schema_version': '1',
+        'classification_status': 'classified',
+        'observations': [],
+        'limitations': ['Non-diagnostic'],
+      });
+      expect(v1Analysis.schemaVersion, '1');
+      expect(v1Analysis.reportability, 'reportable');
+      expect(v1Analysis.aiConfidence, 'high');
+
+      final submitted = await api.submitReport(
+        reportId: 'rep-v2',
+        idempotencyKey: 'idem-v2',
+        category: 'open_sewage',
+        latitude: 19.08,
+        longitude: 72.88,
+        locationSource: 'gps',
+        observedAtUtc: DateTime.parse('2026-12-06T08:00:00Z'),
+        requestHumanReview: true,
+      );
+      expect(submitted.status, 'pending_human_review');
+
+      final features = await api.getMapFeatures(
+        minLat: 19.0,
+        minLng: 72.8,
+        maxLat: 19.2,
+        maxLng: 73.0,
+      );
+      expect(features.hotspots.single.remediationStatus, 'pending_reassessment');
+      expect(features.hotspots.single.requiresReassessment, isTrue);
+      expect(features.hotspots.single.activeCleanupProjectId, 'cp-1');
+
+      final detail = await api.getHotspotDetail('hs-v2');
+      expect(detail.remediationStatus, 'pending_reassessment');
+      expect(detail.requiresReassessment, isTrue);
+      expect(detail.activeCleanupProjectId, 'cp-1');
+    });
+
+    test('cleanup and NGO verification endpoints parse and serialize contracts', () async {
+      final projectJson = {
+        'id': 'cp-1',
+        'cluster_id': 'cl-1',
+        'ngo_id': 'ngo-1',
+        'ngo_name': 'Riverkeepers Trust',
+        'title': 'Drainage Desilting Drive',
+        'public_location': {'latitude': 19.08, 'longitude': 72.88},
+        'scheduled_start': '2026-12-10T07:30:00Z',
+        'scheduled_end': '2026-12-10T11:30:00Z',
+        'safety_requirements': 'Gloves, boots, and mask required.',
+        'participant_roles': [
+          {
+            'role_name': 'Field Crew',
+            'compensation_terms': 'Fixed 4-hr shift stipend - Safety gear provided',
+            'shift_stipend_inr': 500,
+          },
+        ],
+        'budget_inr': 12000,
+        'funding_status': 'approved',
+        'project_status': 'open',
+        'overlap_review_required': false,
+        'remediation_status': 'scheduled',
+        'user_is_original_reporter': true,
+        'created_at': '2026-12-06T08:00:00Z',
+      };
+
+      final client = MockClient((request) async {
+        final path = request.url.path;
+        if (request.method == 'GET' && path == '/api/v1/cleanups') {
+          return http.Response(jsonEncode({'data': [projectJson]}), 200);
+        }
+        if (request.method == 'GET' && path == '/api/v1/cleanups/cp-1') {
+          return http.Response(jsonEncode(projectJson), 200);
+        }
+        if (request.method == 'POST' && path == '/api/v1/cleanups/cp-1/apply') {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          expect(body['role_name'], 'Field Crew');
+          expect(body['participation_type'], 'volunteer_unpaid');
+          return http.Response(
+            jsonEncode({
+              'id': 'app-1',
+              'project_id': 'cp-1',
+              'user_id': 'u-1',
+              'role_name': 'Field Crew',
+              'participation_type': 'volunteer_unpaid',
+              'status': 'applied',
+              'is_original_reporter': true,
+              'created_at': '2026-12-06T09:00:00Z',
+            }),
+            201,
+          );
+        }
+        if (request.method == 'POST' && path == '/api/v1/reports/rep-1/verify') {
+          return http.Response(
+            jsonEncode({
+              'report_id': 'rep-1',
+              'status': 'verified',
+              'decision': 'verified',
+              'cluster_id': 'cl-1',
+            }),
+            200,
+          );
+        }
+        if (request.method == 'POST' && path == '/api/v1/cleanups') {
+          return http.Response(jsonEncode(projectJson), 201);
+        }
+        if (request.method == 'POST' &&
+            path == '/api/v1/cleanups/cp-1/approve-funding') {
+          return http.Response(jsonEncode(projectJson), 200);
+        }
+        if (request.method == 'PATCH' &&
+            path == '/api/v1/cleanups/cp-1/applications/app-1') {
+          return http.Response(
+            jsonEncode({
+              'id': 'app-1',
+              'project_id': 'cp-1',
+              'user_id': 'u-1',
+              'role_name': 'Field Crew',
+              'participation_type': 'volunteer_unpaid',
+              'status': 'selected',
+              'is_original_reporter': true,
+              'created_at': '2026-12-06T09:00:00Z',
+            }),
+            200,
+          );
+        }
+        if (request.method == 'POST' &&
+            path == '/api/v1/cleanups/cp-1/attendance') {
+          return http.Response(
+            jsonEncode({
+              'id': 'att-1',
+              'application_id': 'app-1',
+              'project_id': 'cp-1',
+              'user_id': 'u-1',
+              'verified_hours': 4.0,
+              'training_completed': true,
+              'certificate_issued': true,
+              'verified_by_supervisor_id': 'sup-1',
+              'compensation_status': 'not_applicable',
+              'payout_amount_inr': 0.0,
+              'payout_reference': null,
+              'created_at': '2026-12-10T12:00:00Z',
+            }),
+            201,
+          );
+        }
+        if (request.method == 'POST' &&
+            path == '/api/v1/cleanups/cp-1/complete') {
+          return http.Response(
+            jsonEncode({
+              'project_id': 'cp-1',
+              'cluster_id': 'cl-1',
+              'project_status': 'completed',
+              'remediation_status': 'pending_reassessment',
+              'requires_reassessment': true,
+            }),
+            200,
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+
+      final api = ApiClient(
+        baseUrl: 'http://localhost:8000',
+        getAccessToken: () async => 'valid-token',
+        refreshSession: () async => null,
+        httpClient: client,
+      );
+
+      final list = await api.listCleanups();
+      expect(list.single.id, 'cp-1');
+      expect(list.single.userIsOriginalReporter, isTrue);
+
+      final detail = await api.getCleanupDetail('cp-1');
+      expect(detail.ngoName, 'Riverkeepers Trust');
+
+      final app = await api.applyForCleanup(
+        projectId: 'cp-1',
+        roleName: 'Field Crew',
+        participationType: 'volunteer_unpaid',
+      );
+      expect(app.status, 'applied');
+      expect(app.isOriginalReporter, isTrue);
+
+      final verified = await api.verifyReport(
+        reportId: 'rep-1',
+        decision: 'verified',
+        inspectionNotes: 'Confirmed on site',
+      );
+      expect(verified.decision, 'verified');
+      expect(verified.clusterId, 'cl-1');
+
+      final created = await api.createCleanupProject(
+        clusterId: 'cl-1',
+        ngoId: 'ngo-1',
+        title: 'Drainage Desilting Drive',
+        scheduledStart: DateTime.utc(2026, 12, 10, 7, 30),
+        scheduledEnd: DateTime.utc(2026, 12, 10, 11, 30),
+        safetyRequirements: 'Gloves, boots, and mask required.',
+        budgetInr: 12000,
+      );
+      expect(created.id, 'cp-1');
+
+      final funded = await api.approveCleanupFunding('cp-1');
+      expect(funded.fundingStatus, 'approved');
+
+      final decided = await api.decideCleanupApplication(
+        projectId: 'cp-1',
+        applicationId: 'app-1',
+        status: 'selected',
+      );
+      expect(decided.status, 'selected');
+
+      final attendance = await api.recordCleanupAttendance(
+        projectId: 'cp-1',
+        applicationId: 'app-1',
+        verifiedHours: 4.0,
+        trainingCompleted: true,
+        certificateIssued: true,
+        compensationStatus: 'not_applicable',
+        payoutAmountInr: 0,
+      );
+      expect(attendance.verifiedHours, 4.0);
+      expect(attendance.certificateIssued, isTrue);
+
+      final completed = await api.completeCleanupProject(
+        projectId: 'cp-1',
+        completionNotes: 'Drainage cleared',
+        wasteHandoverSummary: 'Handed to municipal transfer station',
+      );
+      expect(completed.projectStatus, 'completed');
+      expect(completed.requiresReassessment, isTrue);
+    });
+
+    test('parses profile dashboard, avatar, appeal, delete, cancel, and ACCOUNT_RESTRICTED', () async {
+      final futureExpiry = DateTime.now().toUtc().add(const Duration(days: 2));
+      final client = MockClient((request) async {
+        if (request.url.path == '/api/v1/profile/dashboard' &&
+            request.method == 'GET') {
+          return http.Response(
+            jsonEncode({
+              'profile': {
+                'user_id': 'u-1',
+                'username': 'alex_morgan',
+                'display_name': 'Alex Morgan',
+                'avatar_url': 'https://example.com/avatar.jpg',
+                'is_deleted': false,
+                'created_at': '2026-12-01T00:00:00Z',
+              },
+              'stats': {
+                'verified_reports_count': 12,
+                'completed_cleanups_count': 4,
+                'total_verified_hours': 16.0,
+                'earned_badges_count': 3,
+              },
+              'badges': [
+                {
+                  'code': 'first_report',
+                  'category': 'reporting',
+                  'title': 'First Report',
+                  'description': 'Submit 1 verified report',
+                  'milestone_count': 1,
+                  'progress': 1,
+                  'earned': true,
+                  'earned_at': '2026-12-02T00:00:00Z',
+                },
+                {
+                  'code': 'env_watcher',
+                  'category': 'reporting',
+                  'title': 'Environmental Watcher',
+                  'description': 'Submit 15 verified reports',
+                  'milestone_count': 15,
+                  'progress': 12,
+                  'earned': false,
+                  'earned_at': null,
+                },
+              ],
+              'my_reports': [
+                {
+                  'id': 'rep-1',
+                  'category': 'stagnant_water',
+                  'status': 'verified',
+                  'reportability': 'reportable',
+                  'public_location': {'latitude': 19.08, 'longitude': 72.88},
+                  'observed_at': '2026-12-05T10:00:00Z',
+                  'created_at': '2026-12-05T10:05:00Z',
+                  'cluster_id': 'hs-1',
+                },
+              ],
+              'ngo_history': [
+                {
+                  'project_id': 'cp-1',
+                  'project_title': 'Canal Cleanup',
+                  'ngo_name': 'CleanRiver NGO',
+                  'project_status': 'completed',
+                  'application_status': 'completed',
+                  'participation_type': 'volunteer_unpaid',
+                  'role_name': 'Cleanup Volunteer',
+                  'verified_hours': 4.0,
+                  'training_completed': true,
+                  'training_code': 'TRN-101',
+                  'certificate_issued': true,
+                  'compensation_status': 'not_applicable',
+                  'payout_amount_inr': 0.0,
+                  'scheduled_start': '2026-12-03T08:00:00Z',
+                  'scheduled_end': '2026-12-03T12:00:00Z',
+                },
+              ],
+              'active_restriction': {
+                'id': 'res-1',
+                'violation_number': 1,
+                'reason': 'Repeated duplicate report submissions',
+                'restricted_from': '2026-12-06T00:00:00Z',
+                'restricted_until': futureExpiry.toIso8601String(),
+                'manual_review_required': false,
+                'status': 'active',
+                'appeal_status': null,
+              },
+            }),
+            200,
+          );
+        }
+        if (request.url.path == '/api/v1/profile/avatar' &&
+            request.method == 'POST') {
+          return http.Response(
+            jsonEncode({
+              'avatar_storage_path': 'avatars/u-1/avatar.jpg',
+              'avatar_url': 'https://example.com/new-avatar.jpg',
+            }),
+            200,
+          );
+        }
+        if (request.url.path == '/api/v1/profile/avatar' &&
+            request.method == 'DELETE') {
+          return http.Response(jsonEncode({'deleted': true}), 200);
+        }
+        if (request.url.path == '/api/v1/restrictions/res-1/appeal' &&
+            request.method == 'POST') {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          expect(body['appeal_reason'], 'Photo was taken at a different site.');
+          return http.Response(
+            jsonEncode({
+              'id': 'app-1',
+              'restriction_id': 'res-1',
+              'user_id': 'u-1',
+              'appeal_reason': body['appeal_reason'],
+              'status': 'pending',
+              'created_at': '2026-12-06T12:00:00Z',
+            }),
+            200,
+          );
+        }
+        if (request.url.path == '/api/v1/cleanups/cp-1/cancel' &&
+            request.method == 'POST') {
+          return http.Response(
+            jsonEncode({
+              'id': 'ca-1',
+              'project_id': 'cp-1',
+              'user_id': 'u-1',
+              'role_name': 'Cleanup Volunteer',
+              'participation_type': 'volunteer_unpaid',
+              'status': 'cancelled',
+              'is_original_reporter': false,
+              'created_at': '2026-12-06T12:00:00Z',
+            }),
+            200,
+          );
+        }
+        if (request.url.path == '/api/v1/profile/delete' &&
+            request.method == 'POST') {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          expect(body['password'], 'secret123');
+          expect(body['confirmation'], 'DELETE');
+          return http.Response(
+            jsonEncode({
+              'user_id': 'u-1',
+              'anonymized_username': 'deleted_user_1234',
+              'auth_deleted': true,
+              'avatar_deleted': true,
+              'deleted_at': '2026-12-06T12:00:00Z',
+              'idempotent': false,
+            }),
+            200,
+          );
+        }
+        if (request.url.path == '/api/v1/reports' && request.method == 'POST') {
+          return http.Response(
+            jsonEncode({
+              'error': {
+                'code': 'ACCOUNT_RESTRICTED',
+                'message': 'Account action temporarily restricted.',
+                'details': {
+                  'restriction_id': 'res-1',
+                  'reason': 'Repeated duplicate report submissions',
+                  'restricted_until': futureExpiry.toIso8601String(),
+                  'blocked_action': 'report_submit',
+                  'appeal_status': 'pending',
+                },
+              },
+            }),
+            403,
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+
+      final api = ApiClient(
+        baseUrl: 'http://localhost:8000',
+        getAccessToken: () async => 'token-1',
+        refreshSession: () async => null,
+        httpClient: client,
+      );
+
+      final dashboard = await api.getProfileDashboard();
+      expect(dashboard.profile.username, 'alex_morgan');
+      expect(dashboard.profile.avatarUrl, 'https://example.com/avatar.jpg');
+      expect(dashboard.stats.verifiedReportsCount, 12);
+      expect(dashboard.stats.completedCleanupsCount, 4);
+      expect(dashboard.stats.totalVerifiedHours, 16.0);
+      expect(dashboard.badges, hasLength(2));
+      expect(dashboard.myReports, hasLength(1));
+      expect(dashboard.ngoHistory, hasLength(1));
+      expect(dashboard.certificates, hasLength(1));
+      expect(dashboard.certificates.first.trainingCode, 'TRN-101');
+      expect(dashboard.activeRestriction?.isCurrentlyActive, isTrue);
+
+      final avatar = await api.uploadProfileAvatar([1, 2, 3], 'avatar.jpg');
+      expect(avatar.avatarUrl, 'https://example.com/new-avatar.jpg');
+
+      final deletedAvatar = await api.deleteProfileAvatar();
+      expect(deletedAvatar, isTrue);
+
+      final appeal = await api.submitRestrictionAppeal(
+        restrictionId: 'res-1',
+        appealReason: 'Photo was taken at a different site.',
+      );
+      expect(appeal.status, 'pending');
+
+      final cancelled = await api.cancelCleanupApplication('cp-1');
+      expect(cancelled.status, 'cancelled');
+
+      final deletedAccount = await api.deleteAccount(
+        password: 'secret123',
+        confirmation: 'DELETE',
+      );
+      expect(deletedAccount.authDeleted, isTrue);
+      expect(deletedAccount.anonymizedUsername, 'deleted_user_1234');
+
+      await expectLater(
+        () => api.submitReport(
+          reportId: 'rep-1',
+          idempotencyKey: 'key-1',
+          latitude: 19.08,
+          longitude: 72.88,
+          locationSource: 'gps',
+          observedAtUtc: DateTime.utc(2026, 12, 6, 10),
+          category: 'stagnant_water',
+        ),
+        throwsA(
+          isA<ApiException>()
+              .having((e) => e.isAccountRestricted, 'isAccountRestricted', true)
+              .having((e) => e.restrictionId, 'restrictionId', 'res-1')
+              .having(
+                (e) => e.restrictionReason,
+                'restrictionReason',
+                'Repeated duplicate report submissions',
+              )
+              .having((e) => e.blockedAction, 'blockedAction', 'report_submit')
+              .having((e) => e.appealStatus, 'appealStatus', 'pending')
+              .having((e) => e.restrictedUntil, 'restrictedUntil', isNotNull),
+        ),
+      );
+    });
   });
 }

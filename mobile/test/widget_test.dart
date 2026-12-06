@@ -71,7 +71,7 @@ void main() {
     );
   });
 
-  testWidgets('HomeShellScreen renders 4-tab NavigationBar without Rewards in Light and Dark themes', (tester) async {
+  testWidgets('HomeShellScreen renders 5-tab NavigationBar without Rewards in Light and Dark themes', (tester) async {
     final repo = _StubAuthRepo();
     final api = ApiClient(
       baseUrl: 'http://localhost:8000',
@@ -103,9 +103,10 @@ void main() {
         ),
       );
 
-      expect(find.byType(NavigationDestination), findsNWidgets(4));
+      expect(find.byType(NavigationDestination), findsNWidgets(5));
       expect(find.text('Map'), findsWidgets);
       expect(find.text('Report'), findsOneWidget);
+      expect(find.text('Cleanups'), findsOneWidget);
       expect(find.text('Alerts'), findsOneWidget);
       expect(find.text('Profile'), findsOneWidget);
       expect(find.text('Rewards'), findsNothing);

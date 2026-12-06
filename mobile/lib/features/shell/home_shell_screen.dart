@@ -5,29 +5,37 @@ import '../../core/theme/app_tokens.dart';
 import '../alerts/alerts_controller.dart';
 import '../alerts/alerts_tab_screen.dart';
 import '../auth/auth_controller.dart';
+import '../cleanups/cleanups_controller.dart';
+import '../cleanups/cleanups_tab_screen.dart';
+import '../cleanups/ngo_actions_sheet.dart';
 import '../map/map_controller.dart';
 import '../map/map_tab_screen.dart';
 import '../profile/profile_controller.dart';
+import '../profile/profile_dashboard_controller.dart';
 import '../profile/profile_screen.dart';
 import '../report/report_controller.dart';
 import '../report/report_tab_screen.dart';
 
-/// Authenticated 4-destination shell (`Map`, `Report`, `Alerts`, `Profile`).
+/// Authenticated 5-destination shell (`Map`, `Report`, `Cleanups`, `Alerts`, `Profile`).
 class HomeShellScreen extends StatefulWidget {
   const HomeShellScreen({
     super.key,
     required this.authController,
     required this.profileController,
+    this.dashboardController,
     this.reportController,
     this.mapController,
+    this.cleanupsController,
     this.alertsController,
     this.mapTileUrlTemplate = AppConfig.defaultMapTileUrlTemplate,
   });
 
   final AuthController authController;
   final ProfileController profileController;
+  final ProfileDashboardController? dashboardController;
   final ReportController? reportController;
   final MapController? mapController;
+  final CleanupsController? cleanupsController;
   final AlertsController? alertsController;
   final String mapTileUrlTemplate;
 
@@ -38,7 +46,7 @@ class HomeShellScreen extends StatefulWidget {
 class _HomeShellScreenState extends State<HomeShellScreen> {
   late int _selectedIndex;
 
-  static const _titles = ['Map', 'Report', 'Alerts', 'Profile'];
+  static const _titles = ['Map', 'Report', 'Cleanups', 'Alerts', 'Profile'];
 
   @override
   void initState() {
@@ -50,13 +58,30 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
     if (mapCtrl != null && !mapCtrl.hasInitializedLocation) {
       mapCtrl.initialize();
     }
+    widget.cleanupsController?.initialize();
     widget.alertsController?.initialize();
+    widget.dashboardController?.initialize();
   }
 
   @override
   Widget build(BuildContext context) {
+    final cleanupsCtrl = widget.cleanupsController;
     return Scaffold(
-      appBar: AppBar(title: Text(_titles[_selectedIndex])),
+      appBar: AppBar(
+        title: Text(_titles[_selectedIndex]),
+        actions: [
+          if (_selectedIndex == 2 && cleanupsCtrl != null)
+            IconButton(
+              key: const Key('appbar_ngo_actions_button'),
+              tooltip: 'NGO / Reviewer Actions',
+              icon: const Icon(Icons.admin_panel_settings_outlined),
+              onPressed: () => showNgoActionsSheet(
+                context: context,
+                controller: cleanupsCtrl,
+              ),
+            ),
+        ],
+      ),
       body: IndexedStack(
         index: _selectedIndex,
         children: [
@@ -73,13 +98,28 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
                   'Live community hazard markers and inferred risk zones will appear here in TASK-008.',
             ),
           if (widget.reportController != null)
-            ReportTabScreen(controller: widget.reportController!)
+            ReportTabScreen(
+              controller: widget.reportController!,
+              dashboardController: widget.dashboardController,
+            )
           else
             const _PlaceholderTab(
               icon: Icons.add_a_photo_outlined,
               title: 'Capture Hazard Report',
               description:
                   'In-app camera capture and AI observation review will appear here in TASK-007.',
+            ),
+          if (widget.cleanupsController != null)
+            CleanupsTabScreen(
+              controller: widget.cleanupsController!,
+              dashboardController: widget.dashboardController,
+            )
+          else
+            const _PlaceholderTab(
+              icon: Icons.volunteer_activism_outlined,
+              title: 'Community Cleanups',
+              description:
+                  'NGO-led verified cleanup projects and volunteer shifts appear here.',
             ),
           if (widget.alertsController != null)
             AlertsTabScreen(controller: widget.alertsController!)
@@ -93,6 +133,7 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
           ProfileScreen(
             profileController: widget.profileController,
             authController: widget.authController,
+            dashboardController: widget.dashboardController,
           ),
         ],
       ),
@@ -113,6 +154,11 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
             icon: Icon(Icons.add_a_photo_outlined),
             selectedIcon: Icon(Icons.add_a_photo),
             label: 'Report',
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.volunteer_activism_outlined),
+            selectedIcon: Icon(Icons.volunteer_activism),
+            label: 'Cleanups',
           ),
           NavigationDestination(
             icon: _AlertsNavIcon(

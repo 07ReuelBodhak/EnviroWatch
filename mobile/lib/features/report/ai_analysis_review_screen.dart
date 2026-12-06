@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../../core/network/api_client.dart';
 import '../../core/theme/app_tokens.dart';
 import 'hazard_category.dart';
 import 'local_drafts_repository.dart';
@@ -151,30 +152,64 @@ class _AiAnalysisReviewScreenState extends State<AiAnalysisReviewScreen> {
                         ),
                       ],
                       const SizedBox(height: AppSpacing.md),
-                      FilledButton(
-                        key: const Key('submit_report_button'),
-                        onPressed:
-                            widget.controller.isBusy || !draft.hasLocation
-                            ? null
-                            : () => _handleSubmit(draft),
-                        child: widget.controller.isBusy
-                            ? Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: colors.onPrimary,
+                      if (analysis?.reportability == 'not_reportable') ...[
+                        _NotReportableCard(
+                          explanation: analysis?.screeningExplanation ?? '',
+                          isBusy: widget.controller.isBusy,
+                          hasLocation: draft.hasLocation,
+                          onRequestHumanReview: () =>
+                              _handleSubmit(draft, requestHumanReview: true),
+                          onDiscard: () async {
+                            await widget.controller.discardDraft(draft.localId);
+                            if (context.mounted) {
+                              Navigator.of(context).pop(false);
+                            }
+                          },
+                        ),
+                      ] else ...[
+                        if (analysis?.reportability == 'uncertain' ||
+                            (analysis?.requiresHumanReview ?? false)) ...[
+                          _HumanReviewBanner(
+                            explanation: analysis?.screeningExplanation ?? '',
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                        ],
+                        FilledButton(
+                          key: const Key('submit_report_button'),
+                          onPressed:
+                              widget.controller.isBusy || !draft.hasLocation
+                              ? null
+                              : () => _handleSubmit(
+                                  draft,
+                                  requestHumanReview:
+                                      analysis?.reportability == 'uncertain' ||
+                                      (analysis?.requiresHumanReview ?? false),
+                                ),
+                          child: widget.controller.isBusy
+                              ? Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: colors.onPrimary,
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(width: AppSpacing.sm),
-                                  const Text('Submitting...'),
-                                ],
-                              )
-                            : const Text('Submit Environmental Report'),
-                      ),
+                                    const SizedBox(width: AppSpacing.sm),
+                                    const Text('Submitting...'),
+                                  ],
+                                )
+                              : Text(
+                                  analysis?.reportability == 'uncertain' ||
+                                          (analysis?.requiresHumanReview ??
+                                              false)
+                                      ? 'Submit for Human Review'
+                                      : 'Submit Environmental Report',
+                                ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -192,11 +227,15 @@ class _AiAnalysisReviewScreenState extends State<AiAnalysisReviewScreen> {
         code == 'POSSIBLE_DUPLICATE';
   }
 
-  Future<void> _handleSubmit(LocalDraft draft) async {
+  Future<void> _handleSubmit(
+    LocalDraft draft, {
+    bool requestHumanReview = false,
+  }) async {
     final submitted = await widget.controller.submitReviewedDraft(
       localId: draft.localId,
       category: _selectedCategory,
       userDescription: _notesController.text,
+      requestHumanReview: requestHumanReview,
     );
     if (submitted != null && mounted) {
       Navigator.of(context).pop(true);
@@ -343,7 +382,7 @@ class _AiAnalysisCard extends StatelessWidget {
     required this.onEditCategory,
   });
 
-  final dynamic analysis;
+  final ReportAnalysis? analysis;
   final HazardCategory categoryInfo;
   final VoidCallback? onEditCategory;
 
@@ -352,12 +391,14 @@ class _AiAnalysisCard extends StatelessWidget {
     final colors = AppColors.of(context);
     final textTheme = Theme.of(context).textTheme;
 
-    final status = analysis?.classificationStatus as String? ?? 'uncertain';
     final observation =
-        analysis?.primaryDescription as String? ??
+        analysis?.primaryDescription ??
         'Visual observation summary unavailable. Confirm the category below before submitting.';
-    final limitations =
-        (analysis?.limitations as List<String>?) ?? const <String>[];
+    final limitations = analysis?.limitations ?? const <String>[];
+    final aiConfidence = analysis?.aiConfidence ?? 'low';
+    final severity = analysis?.environmentalSeverity ?? 'unknown';
+    final hazardCertainty =
+        analysis?.hazardCertainty ?? 'standard_observable';
 
     return Card(
       child: Padding(
@@ -384,7 +425,25 @@ class _AiAnalysisCard extends StatelessWidget {
                 Expanded(
                   child: Text('AI Analysis', style: textTheme.labelLarge),
                 ),
-                _ClassificationBadge(status: status),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Wrap(
+              spacing: AppSpacing.xs,
+              runSpacing: AppSpacing.xs,
+              children: [
+                _ConfidenceBadge(confidence: aiConfidence),
+                _SeverityBadge(severity: severity),
+                if (hazardCertainty == 'visually_suspected_hazardous')
+                  const _HazardCertaintyBadge(
+                    label: 'Suspected Hazardous — Human Review Required',
+                    isHighAlert: true,
+                  )
+                else if (hazardCertainty == 'ambiguous_requires_human_review')
+                  const _HazardCertaintyBadge(
+                    label: 'Ambiguous — Human Review Required',
+                    isHighAlert: false,
+                  ),
               ],
             ),
             const SizedBox(height: AppSpacing.md),
@@ -499,39 +558,127 @@ class _AiAnalysisCard extends StatelessWidget {
   }
 }
 
-class _ClassificationBadge extends StatelessWidget {
-  const _ClassificationBadge({required this.status});
+class _ConfidenceBadge extends StatelessWidget {
+  const _ConfidenceBadge({required this.confidence});
 
-  final String status;
+  final String confidence;
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
+    return switch (confidence) {
+      'high' => _ReviewBadge(
+        key: const Key('ai_confidence_badge'),
+        icon: Icons.verified_outlined,
+        label: 'AI Confidence: High',
+        fill: colors.secondaryFill,
+        fg: colors.onSecondary,
+      ),
+      'medium' => _ReviewBadge(
+        key: const Key('ai_confidence_badge'),
+        icon: Icons.help_outline,
+        label: 'AI Confidence: Medium',
+        fill: colors.infoFill,
+        fg: colors.infoText,
+      ),
+      _ => _ReviewBadge(
+        key: const Key('ai_confidence_badge'),
+        icon: Icons.visibility_off_outlined,
+        label: 'AI Confidence: Low',
+        fill: colors.moderateFill,
+        fg: colors.moderateText,
+      ),
+    };
+  }
+}
+
+class _SeverityBadge extends StatelessWidget {
+  const _SeverityBadge({required this.severity});
+
+  final String severity;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return switch (severity) {
+      'high' => _ReviewBadge(
+        key: const Key('environmental_severity_badge'),
+        icon: Icons.priority_high_rounded,
+        label: 'Severity: High',
+        fill: colors.highFill,
+        fg: colors.highText,
+      ),
+      'moderate' => _ReviewBadge(
+        key: const Key('environmental_severity_badge'),
+        icon: Icons.warning_amber_outlined,
+        label: 'Severity: Moderate',
+        fill: colors.moderateFill,
+        fg: colors.moderateText,
+      ),
+      'low' => _ReviewBadge(
+        key: const Key('environmental_severity_badge'),
+        icon: Icons.check_circle_outline,
+        label: 'Severity: Low',
+        fill: colors.lowFill,
+        fg: colors.lowText,
+      ),
+      'insignificant' => _ReviewBadge(
+        key: const Key('environmental_severity_badge'),
+        icon: Icons.minimize_rounded,
+        label: 'Severity: Insignificant',
+        fill: colors.infoFill,
+        fg: colors.infoText,
+      ),
+      _ => _ReviewBadge(
+        key: const Key('environmental_severity_badge'),
+        icon: Icons.help_outline,
+        label: 'Severity: Unknown',
+        fill: colors.infoFill,
+        fg: colors.infoText,
+      ),
+    };
+  }
+}
+
+class _HazardCertaintyBadge extends StatelessWidget {
+  const _HazardCertaintyBadge({
+    required this.label,
+    required this.isHighAlert,
+  });
+
+  final String label;
+  final bool isHighAlert;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return _ReviewBadge(
+      key: const Key('hazard_certainty_badge'),
+      icon: Icons.warning_amber_rounded,
+      label: label,
+      fill: isHighAlert ? colors.highFill : colors.moderateFill,
+      fg: isHighAlert ? colors.highText : colors.moderateText,
+    );
+  }
+}
+
+class _ReviewBadge extends StatelessWidget {
+  const _ReviewBadge({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.fill,
+    required this.fg,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color fill;
+  final Color fg;
+
+  @override
+  Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-
-    late final Color fill;
-    late final Color fg;
-    late final IconData icon;
-    late final String label;
-
-    switch (status) {
-      case 'classified':
-        fill = colors.secondaryFill;
-        fg = colors.onSecondary;
-        icon = Icons.verified;
-        label = 'Confidence: High';
-      case 'not_enough_visual_evidence':
-        fill = colors.infoFill;
-        fg = colors.infoText;
-        icon = Icons.visibility_off_outlined;
-        label = 'Insufficient Evidence';
-      default:
-        fill = colors.moderateFill;
-        fg = colors.moderateText;
-        icon = Icons.help_outline;
-        label = 'Uncertain';
-    }
-
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.sm,
@@ -546,7 +693,137 @@ class _ClassificationBadge extends StatelessWidget {
         children: [
           Icon(icon, size: 16, color: fg),
           const SizedBox(width: AppSpacing.xs),
-          Text(label, style: textTheme.labelMedium?.copyWith(color: fg)),
+          Flexible(
+            child: Text(
+              label,
+              style: textTheme.labelMedium?.copyWith(color: fg),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NotReportableCard extends StatelessWidget {
+  const _NotReportableCard({
+    required this.explanation,
+    required this.isBusy,
+    required this.hasLocation,
+    required this.onRequestHumanReview,
+    required this.onDiscard,
+  });
+
+  final String explanation;
+  final bool isBusy;
+  final bool hasLocation;
+  final VoidCallback onRequestHumanReview;
+  final VoidCallback onDiscard;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final detail = explanation.trim().isNotEmpty
+        ? explanation.trim()
+        : 'This photo appears to show minor or isolated litter.';
+
+    return Card(
+      key: const Key('not_reportable_card'),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.info_outline, color: colors.infoText, size: 20),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    'Not Eligible for Priority Incident Report',
+                    style: textTheme.titleSmall?.copyWith(
+                      color: colors.onSurface,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(detail, style: textTheme.bodyMedium),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'Insignificant litter is excluded from priority hotspots and NGO cleanup funding.',
+              style: textTheme.bodySmall?.copyWith(color: colors.onSurfaceMuted),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            FilledButton.tonal(
+              key: const Key('request_human_review_button'),
+              onPressed: isBusy || !hasLocation ? null : onRequestHumanReview,
+              child: const Text('Request Human Review'),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            OutlinedButton(
+              key: const Key('discard_not_reportable_button'),
+              onPressed: isBusy ? null : onDiscard,
+              child: const Text('Discard Draft'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HumanReviewBanner extends StatelessWidget {
+  const _HumanReviewBanner({required this.explanation});
+
+  final String explanation;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final body = explanation.trim().isNotEmpty
+        ? explanation.trim()
+        : 'An NGO or human reviewer will verify this report before it can enter priority hotspots or cleanup funding.';
+
+    return Container(
+      key: const Key('human_review_required_banner'),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: colors.moderateFill,
+        borderRadius: BorderRadius.circular(AppRadii.input),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            Icons.person_search_outlined,
+            size: 20,
+            color: colors.moderateText,
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Human / NGO Verification Required',
+                  style: textTheme.labelLarge?.copyWith(
+                    color: colors.moderateText,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  body,
+                  style: textTheme.bodySmall?.copyWith(
+                    color: colors.moderateText,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );

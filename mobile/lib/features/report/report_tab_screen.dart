@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_tokens.dart';
+import '../profile/profile_dashboard_controller.dart';
+import '../profile/restriction_banner.dart';
 import 'ai_analysis_review_screen.dart';
 import 'local_drafts_repository.dart';
 import 'report_controller.dart';
@@ -12,22 +14,27 @@ class ReportTabScreen extends StatelessWidget {
   const ReportTabScreen({
     super.key,
     required this.controller,
+    this.dashboardController,
     this.imageBuilder,
   });
 
   final ReportController controller;
+  final ProfileDashboardController? dashboardController;
 
   /// Optional override for widget tests to avoid reading real disk files.
   final Widget Function(BuildContext context, String path)? imageBuilder;
 
   @override
   Widget build(BuildContext context) {
+    final listenables = <Listenable>[controller, ?dashboardController];
     return ListenableBuilder(
-      listenable: controller,
+      listenable: Listenable.merge(listenables),
       builder: (context, _) {
         if (!controller.isSupportedPlatform) {
           return const _UnsupportedPlatformView();
         }
+        final restriction = dashboardController?.activeRestriction;
+        final isRestricted = restriction != null;
 
         return SafeArea(
           child: SingleChildScrollView(
@@ -40,7 +47,22 @@ class ReportTabScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _CaptureActionCard(controller: controller),
+                    if (restriction != null && dashboardController != null) ...[
+                      ActiveRestrictionBanner(
+                        restriction: restriction,
+                        blockedActionLabel: 'Reporting Temporarily Restricted',
+                        onAppealPressed: () => showRestrictionAppealDialog(
+                          context: context,
+                          dashboardController: dashboardController!,
+                          restriction: restriction,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+                    _CaptureActionCard(
+                      controller: controller,
+                      isRestricted: isRestricted,
+                    ),
                     if (controller.errorMessage != null) ...[
                       const SizedBox(height: AppSpacing.md),
                       _TabErrorBanner(
@@ -62,7 +84,7 @@ class ReportTabScreen extends StatelessWidget {
                       for (final draft in controller.drafts) ...[
                         _DraftCard(
                           draft: draft,
-                          isBusy: controller.isBusy,
+                          isBusy: controller.isBusy || isRestricted,
                           imageBuilder: imageBuilder,
                           onRetryLocation: () =>
                               controller.retryLocation(draft.localId),
@@ -173,9 +195,13 @@ class _UnsupportedPlatformView extends StatelessWidget {
 }
 
 class _CaptureActionCard extends StatelessWidget {
-  const _CaptureActionCard({required this.controller});
+  const _CaptureActionCard({
+    required this.controller,
+    this.isRestricted = false,
+  });
 
   final ReportController controller;
+  final bool isRestricted;
 
   @override
   Widget build(BuildContext context) {
@@ -199,7 +225,9 @@ class _CaptureActionCard extends StatelessWidget {
             const SizedBox(height: AppSpacing.md),
             FilledButton.icon(
               key: const Key('capture_hazard_photo_button'),
-              onPressed: controller.isBusy ? null : controller.captureNewDraft,
+              onPressed: (controller.isBusy || isRestricted)
+                  ? null
+                  : controller.captureNewDraft,
               icon: const Icon(Icons.photo_camera_outlined),
               label: const Text('Capture Hazard Photo'),
             ),
@@ -328,7 +356,9 @@ class _DraftCard extends StatelessWidget {
                   onPressed: isBusy ? null : onDiscard,
                   icon: const Icon(Icons.delete_outline, size: 18),
                   label: Text(
-                    draft.status == DraftStatus.submitted
+                    draft.status == DraftStatus.submitted ||
+                            draft.status == DraftStatus.notReportable ||
+                            draft.status == DraftStatus.pendingHumanReview
                         ? 'Remove'
                         : 'Discard Draft',
                   ),
@@ -362,6 +392,10 @@ class _DraftThumbnail extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: draft.status == DraftStatus.submitted
           ? Icon(Icons.check_circle_outline, color: colors.lowText)
+          : draft.status == DraftStatus.pendingHumanReview
+          ? Icon(Icons.person_search_outlined, color: colors.moderateText)
+          : draft.status == DraftStatus.notReportable
+          ? Icon(Icons.info_outline, color: colors.infoText)
           : imageBuilder != null
           ? imageBuilder!(context, draft.localImagePath)
           : Image.file(
@@ -412,6 +446,16 @@ class _DraftStatusBadge extends StatelessWidget {
         fg = colors.onSecondary;
         icon = Icons.rate_review_outlined;
         label = 'Ready for Review';
+      case DraftStatus.notReportable:
+        fill = colors.infoFill;
+        fg = colors.infoText;
+        icon = Icons.info_outline;
+        label = 'Not Reportable';
+      case DraftStatus.pendingHumanReview:
+        fill = colors.moderateFill;
+        fg = colors.moderateText;
+        icon = Icons.person_search_outlined;
+        label = 'Pending Human Review';
       case DraftStatus.submitted:
         fill = colors.lowFill;
         fg = colors.lowText;

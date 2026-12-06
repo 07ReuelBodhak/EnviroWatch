@@ -174,6 +174,7 @@ These dependency groups are engineering analysis labels, not additional SRS requ
 - **D-007 (No hardcoded application data):** All geographical data, markers, counts, hotspots, and risk zones must be retrieved dynamically from the database and calculated from actual submitted reports; clustering thresholds must be centrally configurable; areas without sufficient reports must be marked `insufficient_evidence` (not low risk). Synthetic data is allowed only in isolated tests or explicitly labelled development demos.
 - **D-008 (Rewards exclusion):** Reconciles Stitch project screen `24439f8004c64970aa68cc17ee17c497` (*Rewards & Community Contribution*) with SRS pp. 1, 21. The screen is excluded from the hackathon MVP and marked out of scope without deleting it from Stitch.
 - **D-009 (Preserve approved Stitch design):** Baseline screen `377d18a0eec640c899dd2f4ec1b2775f` (*AI Analysis Results & Submit*) is retrieved as an immutable visual baseline.
+- **D-014 (Core Product Revision — 2026-12-06):** Extends the SRS baseline (`docs/srs.pdf` remains immutable) to add AI reportability screening (`reportable` / `not_reportable` / `uncertain`, non-toxicity `visually_suspected_hazardous` guardrails), human/NGO verification, NGO-managed community cleanup projects with independent funding approval and role/shift-based verified participant compensation (still strictly zero rewards for reporting), and fresh-evidence resolution tracking.
 
 ## Open decisions / blockers before relevant implementation
 

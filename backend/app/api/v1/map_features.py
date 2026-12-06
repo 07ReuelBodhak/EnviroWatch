@@ -89,6 +89,9 @@ async def get_map_features(
                 report_count=int(hs["report_count"]),
                 categories=list(hs_categories),
                 last_updated_at=hs["updated_at"],
+                remediation_status=hs.get("remediation_status") or "open",
+                requires_reassessment=bool(hs.get("requires_reassessment", False)),
+                active_cleanup_project_id=hs.get("active_cleanup_project_id"),
             )
         )
 
@@ -146,4 +149,7 @@ async def get_hotspot_detail(
         report_ids=list(detail["report_ids"]),
         started_at=detail["started_at"],
         last_observed_at=detail["last_observed_at"],
+        remediation_status=detail.get("remediation_status") or "open",
+        requires_reassessment=bool(detail.get("requires_reassessment", False)),
+        active_cleanup_project_id=detail.get("active_cleanup_project_id"),
     )

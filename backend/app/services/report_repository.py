@@ -17,11 +17,50 @@ from app.services.alert_service import (
     RecentAlert,
     evaluate_alert_candidates,
 )
+from app.services.badge_service import evaluate_user_badges
 from app.services.clustering_service import ClusterResult, ReportPoint, cluster_reports
 from app.services.geo_privacy import generalize_coordinates
+from app.services.restriction_service import (
+    compute_progressive_restriction,
+    is_restriction_active,
+    raise_if_restricted,
+)
 from app.services.risk_service import RULE_VERSION, assess_cluster_risk
 
 PROFILE_REQUIRED_MESSAGE = "Profile setup required before submitting reports or alert preferences"
+
+CLUSTER_ELIGIBLE_REPORT_STATUSES = ("submitted", "verified", "cleanup_in_progress")
+MAP_VISIBLE_CLUSTER_STATUSES = (
+    "active",
+    "ngo_approved",
+    "cleanup_in_progress",
+    "completed_pending_reassessment",
+    "reassessment_needed",
+)
+FINALIZED_REPORT_STATUSES = (
+    "submitted",
+    "not_reportable",
+    "pending_human_review",
+    "verified",
+    "cleanup_in_progress",
+    "resolved",
+)
+
+
+def _resolve_finalized_status(
+    *,
+    reportability: str | None,
+    requires_human_review: bool,
+    request_human_review: bool,
+) -> tuple[str, bool]:
+    """Determine (next_status, should_cluster) from persisted V2 screening fields."""
+    if reportability == "not_reportable":
+        if request_human_review:
+            return "pending_human_review", False
+        return "not_reportable", False
+    if reportability == "uncertain" or requires_human_review:
+        return "pending_human_review", False
+    return "submitted", True
 
 
 def _advisory_lock_key(public_lat: float, public_lng: float) -> int:
@@ -65,7 +104,7 @@ class ReportRepository:
     async def get_profile(self, user_id: UUID) -> dict[str, Any] | None:
         """Fetch a user's public-safe profile by user_id, or None if not created yet."""
         query = """
-            SELECT user_id, username, display_name, created_at
+            SELECT user_id, username, display_name, avatar_storage_path, is_deleted, created_at
             FROM public.profiles
             WHERE user_id = $1
         """
@@ -222,6 +261,11 @@ class ReportRepository:
         prompt_version: str,
         classification_status: str,
         analysis_payload: dict[str, Any],
+        reportability: str | None = None,
+        hazard_certainty: str | None = None,
+        ai_confidence: str | None = None,
+        environmental_severity: str | None = None,
+        requires_human_review: bool = False,
         settings: Settings,
     ) -> dict[str, Any]:
         """Persist a newly analyzed draft report, media metadata, AI analysis, and fingerprint."""
@@ -247,7 +291,7 @@ class ReportRepository:
                         idempotency_key,
                     )
                     if existing is not None:
-                        if existing["status"] == "submitted":
+                        if existing["status"] in FINALIZED_REPORT_STATUSES:
                             raise AppError(
                                 code="REPORT_CONFLICT",
                                 message="Idempotency key already used for a submitted report.",
@@ -260,13 +304,16 @@ class ReportRepository:
                         INSERT INTO public.reports (
                             id, user_id, idempotency_key, category, status,
                             location_exact, location_public, location_source,
-                            location_accuracy_m, observed_at
+                            location_accuracy_m, observed_at,
+                            reportability, hazard_certainty, ai_confidence,
+                            environmental_severity, requires_human_review
                         )
                         VALUES (
                             $1, $2, $3, $4, $5,
                             extensions.ST_SetSRID(extensions.ST_MakePoint($6, $7), 4326)::extensions.geography,
                             extensions.ST_SetSRID(extensions.ST_MakePoint($8, $9), 4326)::extensions.geography,
-                            $10, $11, $12
+                            $10, $11, $12,
+                            $13, $14, $15, $16, $17
                         )
                         """,
                         report_id,
@@ -281,6 +328,11 @@ class ReportRepository:
                         location_source,
                         location_accuracy_m,
                         observed_at,
+                        reportability,
+                        hazard_certainty,
+                        ai_confidence,
+                        environmental_severity,
+                        requires_human_review,
                     )
                     await conn.execute(
                         """
@@ -296,17 +348,19 @@ class ReportRepository:
                         file_size_bytes,
                         fingerprint.original_sha256,
                     )
+                    schema_version = str(analysis_payload.get("schema_version", "2"))
                     await conn.execute(
                         """
                         INSERT INTO public.ai_analyses (
                             report_id, model_id, prompt_version, schema_version,
                             classification_status, result_json
                         )
-                        VALUES ($1, $2, $3, '1', $4, $5::jsonb)
+                        VALUES ($1, $2, $3, $4, $5, $6::jsonb)
                         """,
                         report_id,
                         model_id,
                         prompt_version,
+                        schema_version,
                         classification_status,
                         json.dumps(analysis_payload),
                     )
@@ -365,14 +419,34 @@ class ReportRepository:
                 r.observed_at,
                 r.created_at,
                 r.updated_at,
+                r.reportability,
+                r.hazard_certainty,
+                r.ai_confidence,
+                r.environmental_severity,
+                r.requires_human_review,
                 extensions.ST_Y(r.location_exact::extensions.geometry) AS exact_lat,
                 extensions.ST_X(r.location_exact::extensions.geometry) AS exact_lng,
                 extensions.ST_Y(r.location_public::extensions.geometry) AS public_lat,
                 extensions.ST_X(r.location_public::extensions.geometry) AS public_lng,
                 m.storage_path,
                 a.classification_status,
-                a.result_json
+                a.result_json,
+                cr.cluster_id,
+                CASE
+                    WHEN p.user_id IS NULL OR COALESCE(p.is_deleted, false) THEN 'Community member'
+                    WHEN NULLIF(BTRIM(p.display_name), '') IS NOT NULL THEN BTRIM(p.display_name)
+                    WHEN NULLIF(BTRIM(p.username), '') IS NOT NULL THEN '@' || BTRIM(p.username)
+                    ELSE 'Community member'
+                END AS author_display_label
             FROM public.reports r
+            LEFT JOIN public.profiles p ON p.user_id = r.user_id
+            LEFT JOIN LATERAL (
+                SELECT cluster_id
+                FROM public.cluster_reports
+                WHERE report_id = r.id
+                ORDER BY added_at DESC
+                LIMIT 1
+            ) cr ON true
             LEFT JOIN LATERAL (
                 SELECT storage_path
                 FROM public.report_media
@@ -505,6 +579,7 @@ class ReportRepository:
         location_source: str,
         location_accuracy_m: float | None,
         observed_at: datetime,
+        request_human_review: bool = False,
         settings: Settings,
     ) -> tuple[dict[str, Any], bool]:
         """Finalize a report, run clustering/risk/alerts atomically, and support idempotent replay."""
@@ -530,7 +605,7 @@ class ReportRepository:
                     user_id,
                     idempotency_key,
                 )
-                if idem_row is not None and idem_row["status"] == "submitted":
+                if idem_row is not None and idem_row["status"] in FINALIZED_REPORT_STATUSES:
                     if idem_row["id"] != report_id:
                         raise AppError(
                             code="REPORT_CONFLICT",
@@ -541,7 +616,7 @@ class ReportRepository:
 
                 target = await conn.fetchrow(
                     """
-                    SELECT id, user_id, idempotency_key, status
+                    SELECT id, user_id, idempotency_key, status, reportability, requires_human_review
                     FROM public.reports
                     WHERE id = $1
                     FOR UPDATE
@@ -560,8 +635,8 @@ class ReportRepository:
                         message="Only the report owner can finalize this report.",
                         status_code=403,
                     )
-                if target["status"] == "submitted":
-                    if target["idempotency_key"] == idempotency_key:
+                if target["status"] in FINALIZED_REPORT_STATUSES:
+                    if target["idempotency_key"] == str(idempotency_key):
                         replay_row = await conn.fetchrow(
                             """
                             SELECT
@@ -588,6 +663,12 @@ class ReportRepository:
                         status_code=409,
                     )
 
+                next_status, should_cluster = _resolve_finalized_status(
+                    reportability=target["reportability"],
+                    requires_human_review=bool(target["requires_human_review"]),
+                    request_human_review=request_human_review,
+                )
+
                 await conn.execute("SELECT pg_catalog.pg_advisory_xact_lock($1)", lock_key)
 
                 updated = await conn.fetchrow(
@@ -596,12 +677,12 @@ class ReportRepository:
                     SET idempotency_key = $2,
                         category = $3,
                         user_description = $4,
-                        status = 'submitted',
-                        location_exact = extensions.ST_SetSRID(extensions.ST_MakePoint($5, $6), 4326)::extensions.geography,
-                        location_public = extensions.ST_SetSRID(extensions.ST_MakePoint($7, $8), 4326)::extensions.geography,
-                        location_source = $9,
-                        location_accuracy_m = $10,
-                        observed_at = $11
+                        status = $5,
+                        location_exact = extensions.ST_SetSRID(extensions.ST_MakePoint($6, $7), 4326)::extensions.geography,
+                        location_public = extensions.ST_SetSRID(extensions.ST_MakePoint($8, $9), 4326)::extensions.geography,
+                        location_source = $10,
+                        location_accuracy_m = $11,
+                        observed_at = $12
                     WHERE id = $1
                     RETURNING
                         id, status, category, observed_at, created_at,
@@ -612,6 +693,7 @@ class ReportRepository:
                     idempotency_key,
                     category,
                     user_description,
+                    next_status,
                     longitude,
                     latitude,
                     public_lng,
@@ -625,21 +707,24 @@ class ReportRepository:
                     INSERT INTO public.report_status_events (
                         report_id, from_status, to_status, actor_id
                     )
-                    VALUES ($1, $2, 'submitted', $3)
+                    VALUES ($1, $2, $3, $4)
                     """,
                     report_id,
                     target["status"],
+                    next_status,
                     user_id,
                 )
 
-                cluster_id = await self._evaluate_and_persist_cluster(
-                    conn=conn,
-                    report_id=report_id,
-                    longitude=longitude,
-                    latitude=latitude,
-                    observed_at=observed_at,
-                    settings=settings,
-                )
+                cluster_id: UUID | None = None
+                if should_cluster:
+                    cluster_id = await self._evaluate_and_persist_cluster(
+                        conn=conn,
+                        report_id=report_id,
+                        longitude=longitude,
+                        latitude=latitude,
+                        observed_at=observed_at,
+                        settings=settings,
+                    )
 
         payload = self._format_finalized(updated, cluster_id=cluster_id)
         return payload, False
@@ -684,7 +769,7 @@ class ReportRepository:
                 extensions.ST_Y(location_exact::extensions.geometry) AS latitude_exact,
                 extensions.ST_X(location_exact::extensions.geometry) AS longitude_exact
             FROM public.reports
-            WHERE status = 'submitted'
+            WHERE status = ANY($6::text[])
               AND extensions.ST_DWithin(
                   location_exact,
                   extensions.ST_SetSRID(extensions.ST_MakePoint($1, $2), 4326)::extensions.geography,
@@ -698,6 +783,7 @@ class ReportRepository:
             float(settings.CLUSTER_RADIUS_METRES),
             observed_at,
             settings.CLUSTER_WINDOW_HOURS,
+            list(CLUSTER_ELIGIBLE_REPORT_STATUSES),
         )
         points = [
             ReportPoint(
@@ -919,7 +1005,7 @@ class ReportRepository:
                 extensions.ST_Y(location_public::extensions.geometry) AS public_lat,
                 extensions.ST_X(location_public::extensions.geometry) AS public_lng
             FROM public.reports
-            WHERE status = 'submitted'
+            WHERE status = ANY($6::text[])
               AND extensions.ST_Intersects(
                   location_public::extensions.geometry,
                   extensions.ST_MakeEnvelope($1, $2, $3, $4, 4326)
@@ -928,7 +1014,15 @@ class ReportRepository:
             LIMIT $5
         """
         async with self._pool.acquire(timeout=5) as conn:
-            rows = await conn.fetch(query, min_lng, min_lat, max_lng, max_lat, limit)
+            rows = await conn.fetch(
+                query,
+                min_lng,
+                min_lat,
+                max_lng,
+                max_lat,
+                limit,
+                list(CLUSTER_ELIGIBLE_REPORT_STATUSES),
+            )
         return [dict(row) for row in rows]
 
     async def get_map_features(
@@ -951,6 +1045,9 @@ class ReportRepository:
                 ic.extent_radius_m,
                 ic.report_count,
                 ic.updated_at,
+                ic.remediation_status,
+                ic.requires_reassessment,
+                cp.id AS active_cleanup_project_id,
                 ra.priority,
                 ra.evidence_json,
                 extensions.ST_Y(ic.center_public::extensions.geometry) AS public_lat,
@@ -958,7 +1055,11 @@ class ReportRepository:
             FROM public.incident_clusters ic
             JOIN public.risk_assessments ra
               ON ra.cluster_id = ic.id AND ra.is_current = true
-            WHERE ic.status = 'active'
+            LEFT JOIN public.cleanup_projects cp
+              ON cp.cluster_id = ic.id
+             AND cp.project_status IN ('draft', 'open_for_registration', 'in_progress')
+             AND cp.funding_status <> 'rejected'
+            WHERE ic.status = ANY($9::text[])
               AND extensions.ST_Intersects(
                   ic.center_public::extensions.geometry,
                   extensions.ST_MakeEnvelope($1, $2, $3, $4, 4326)
@@ -978,7 +1079,7 @@ class ReportRepository:
                 extensions.ST_Y(location_public::extensions.geometry) AS public_lat,
                 extensions.ST_X(location_public::extensions.geometry) AS public_lng
             FROM public.reports
-            WHERE status = 'submitted'
+            WHERE status = ANY($8::text[])
               AND extensions.ST_Intersects(
                   location_public::extensions.geometry,
                   extensions.ST_MakeEnvelope($1, $2, $3, $4, 4326)
@@ -999,6 +1100,7 @@ class ReportRepository:
                 priorities,
                 hours,
                 limit,
+                list(MAP_VISIBLE_CLUSTER_STATUSES),
             )
             report_rows = await conn.fetch(
                 report_query,
@@ -1009,6 +1111,7 @@ class ReportRepository:
                 categories,
                 hours,
                 limit,
+                list(CLUSTER_ELIGIBLE_REPORT_STATUSES),
             )
         hotspots = []
         for row in hotspot_rows:
@@ -1029,6 +1132,9 @@ class ReportRepository:
                 ic.distinct_user_count,
                 ic.started_at,
                 ic.last_observed_at,
+                ic.remediation_status,
+                ic.requires_reassessment,
+                cp.id AS active_cleanup_project_id,
                 extensions.ST_Y(ic.center_public::extensions.geometry) AS public_lat,
                 extensions.ST_X(ic.center_public::extensions.geometry) AS public_lng,
                 ra.priority,
@@ -1037,6 +1143,10 @@ class ReportRepository:
             FROM public.incident_clusters ic
             JOIN public.risk_assessments ra
               ON ra.cluster_id = ic.id AND ra.is_current = true
+            LEFT JOIN public.cleanup_projects cp
+              ON cp.cluster_id = ic.id
+             AND cp.project_status IN ('draft', 'open_for_registration', 'in_progress')
+             AND cp.funding_status <> 'rejected'
             WHERE ic.id = $1
         """
         async with self._pool.acquire(timeout=5) as conn:
@@ -1181,3 +1291,1781 @@ class ReportRepository:
         data = dict(row)
         data["categories"] = _decode_json(data.get("categories"), [])
         return data
+
+    async def _require_ngo_member(
+        self,
+        conn: asyncpg.Connection,
+        *,
+        ngo_id: UUID,
+        user_id: UUID,
+        require_approved_ngo: bool = False,
+    ) -> str:
+        """Ensure user_id is a member of ngo_id (and optionally that NGO is approved)."""
+        row = await conn.fetchrow(
+            """
+            SELECT nm.member_role, np.verification_status
+            FROM public.ngo_partners np
+            LEFT JOIN public.ngo_members nm
+              ON nm.ngo_id = np.id AND nm.user_id = $2
+            WHERE np.id = $1
+            """,
+            ngo_id,
+            user_id,
+        )
+        if row is None or row["member_role"] is None:
+            raise AppError(
+                code="FORBIDDEN",
+                message="Approved NGO membership is required for this action.",
+                status_code=403,
+            )
+        if require_approved_ngo and row["verification_status"] != "approved":
+            raise AppError(
+                code="FORBIDDEN",
+                message="NGO partner must be approved before proposing cleanups.",
+                status_code=403,
+            )
+        return str(row["member_role"])
+
+    @staticmethod
+    def _format_cleanup_project(row: asyncpg.Record) -> dict[str, Any]:
+        return {
+            "id": row["id"],
+            "cluster_id": row["cluster_id"],
+            "ngo_id": row["ngo_id"],
+            "ngo_name": row["ngo_name"],
+            "title": row["title"],
+            "public_location": {
+                "latitude": float(row["public_lat"]),
+                "longitude": float(row["public_lng"]),
+            },
+            "scheduled_start": row["scheduled_start"],
+            "scheduled_end": row["scheduled_end"],
+            "safety_requirements": row["safety_requirements"],
+            "participant_roles": _decode_json(row["participant_roles_json"], []),
+            "budget_inr": float(row["budget_inr"]),
+            "funding_status": row["funding_status"],
+            "project_status": row["project_status"],
+            "overlap_review_required": bool(row["overlap_review_required"]),
+            "remediation_status": row["remediation_status"],
+            "user_is_original_reporter": bool(row["user_is_original_reporter"]),
+            "created_at": row["created_at"],
+        }
+
+    async def verify_report(
+        self,
+        *,
+        report_id: UUID,
+        reviewer_user_id: UUID,
+        decision: str,
+        inspection_notes: str | None,
+        ngo_id: UUID | None,
+        settings: Settings,
+    ) -> dict[str, Any]:
+        """Record human/NGO verification and cluster verified reports."""
+        async with self._pool.acquire(timeout=5) as conn:
+            async with conn.transaction():
+                role_rows = await conn.fetch(
+                    """
+                    SELECT role
+                    FROM public.user_roles
+                    WHERE user_id = $1
+                      AND role IN ('ngo_staff', 'reviewer', 'admin')
+                    """,
+                    reviewer_user_id,
+                )
+                roles = {r["role"] for r in role_rows}
+                ngo_rows = await conn.fetch(
+                    """
+                    SELECT nm.ngo_id
+                    FROM public.ngo_members nm
+                    JOIN public.ngo_partners np ON np.id = nm.ngo_id
+                    WHERE nm.user_id = $1
+                      AND np.verification_status = 'approved'
+                    """,
+                    reviewer_user_id,
+                )
+                approved_ngo_ids = {r["ngo_id"] for r in ngo_rows}
+
+                if not roles and not approved_ngo_ids:
+                    raise AppError(
+                        code="FORBIDDEN",
+                        message="NGO staff or reviewer role required to verify reports.",
+                        status_code=403,
+                    )
+
+                if ngo_id is not None:
+                    ngo_status = await conn.fetchval(
+                        "SELECT verification_status FROM public.ngo_partners WHERE id = $1",
+                        ngo_id,
+                    )
+                    if ngo_status != "approved":
+                        raise AppError(
+                            code="FORBIDDEN",
+                            message="Verification NGO partner is not approved.",
+                            status_code=403,
+                        )
+                    if not ({"reviewer", "admin"} & roles) and ngo_id not in approved_ngo_ids:
+                        raise AppError(
+                            code="FORBIDDEN",
+                            message="Reviewer does not belong to the specified NGO partner.",
+                            status_code=403,
+                        )
+
+                report = await conn.fetchrow(
+                    """
+                    SELECT
+                        id, user_id, status, observed_at,
+                        extensions.ST_Y(location_exact::extensions.geometry) AS exact_lat,
+                        extensions.ST_X(location_exact::extensions.geometry) AS exact_lng
+                    FROM public.reports
+                    WHERE id = $1
+                    FOR UPDATE
+                    """,
+                    report_id,
+                )
+                if report is None:
+                    raise AppError(
+                        code="RESOURCE_NOT_FOUND",
+                        message="Report not found.",
+                        status_code=404,
+                    )
+                if report["status"] in (
+                    "upload_pending",
+                    "uploaded",
+                    "analysis_pending",
+                    "awaiting_user_review",
+                    "processing_failed",
+                    "rejected_by_validation",
+                ):
+                    raise AppError(
+                        code="REPORT_CONFLICT",
+                        message="Report must be finalized before verification.",
+                        status_code=409,
+                    )
+
+                await conn.execute(
+                    """
+                    INSERT INTO public.report_verifications (
+                        report_id, reviewer_user_id, ngo_id, decision, inspection_notes
+                    )
+                    VALUES ($1, $2, $3, $4, $5)
+                    """,
+                    report_id,
+                    reviewer_user_id,
+                    ngo_id,
+                    decision,
+                    inspection_notes,
+                )
+
+                next_status = (
+                    "verified"
+                    if decision == "verified"
+                    else "rejected"
+                    if decision == "rejected"
+                    else "pending_human_review"
+                )
+                await conn.execute(
+                    "UPDATE public.reports SET status = $2 WHERE id = $1",
+                    report_id,
+                    next_status,
+                )
+                await conn.execute(
+                    """
+                    INSERT INTO public.report_status_events (
+                        report_id, from_status, to_status, actor_id
+                    )
+                    VALUES ($1, $2, $3, $4)
+                    """,
+                    report_id,
+                    report["status"],
+                    next_status,
+                    reviewer_user_id,
+                )
+
+                cluster_id: UUID | None = None
+                if decision == "verified":
+                    cluster_id = await self._evaluate_and_persist_cluster(
+                        conn=conn,
+                        report_id=report_id,
+                        longitude=float(report["exact_lng"]),
+                        latitude=float(report["exact_lat"]),
+                        observed_at=report["observed_at"],
+                        settings=settings,
+                    )
+
+                await self.recalculate_user_badges(report["user_id"], conn=conn)
+
+        return {
+            "report_id": report_id,
+            "status": next_status,
+            "decision": decision,
+            "cluster_id": cluster_id,
+        }
+
+    async def list_cleanup_projects(
+        self, *, user_id: UUID, limit: int = 50
+    ) -> list[dict[str, Any]]:
+        """List public-safe cleanup projects with original-reporter indicator."""
+        query = """
+            SELECT
+                cp.id, cp.cluster_id, cp.ngo_id, np.name AS ngo_name, cp.title,
+                extensions.ST_Y(cp.location_public::extensions.geometry) AS public_lat,
+                extensions.ST_X(cp.location_public::extensions.geometry) AS public_lng,
+                cp.scheduled_start, cp.scheduled_end, cp.safety_requirements,
+                cp.participant_roles_json, cp.budget_inr, cp.funding_status,
+                cp.project_status, cp.overlap_review_required, ic.remediation_status,
+                EXISTS (
+                    SELECT 1
+                    FROM public.cluster_reports cr
+                    JOIN public.reports r ON r.id = cr.report_id
+                    WHERE cr.cluster_id = cp.cluster_id
+                      AND r.user_id = $1
+                ) AS user_is_original_reporter,
+                cp.created_at
+            FROM public.cleanup_projects cp
+            JOIN public.ngo_partners np ON np.id = cp.ngo_id
+            JOIN public.incident_clusters ic ON ic.id = cp.cluster_id
+            ORDER BY cp.created_at DESC
+            LIMIT $2
+        """
+        async with self._pool.acquire(timeout=5) as conn:
+            rows = await conn.fetch(query, user_id, limit)
+        return [self._format_cleanup_project(row) for row in rows]
+
+    async def get_cleanup_project(
+        self, *, project_id: UUID, user_id: UUID
+    ) -> dict[str, Any] | None:
+        """Fetch a single public-safe cleanup project by ID."""
+        query = """
+            SELECT
+                cp.id, cp.cluster_id, cp.ngo_id, np.name AS ngo_name, cp.title,
+                extensions.ST_Y(cp.location_public::extensions.geometry) AS public_lat,
+                extensions.ST_X(cp.location_public::extensions.geometry) AS public_lng,
+                cp.scheduled_start, cp.scheduled_end, cp.safety_requirements,
+                cp.participant_roles_json, cp.budget_inr, cp.funding_status,
+                cp.project_status, cp.overlap_review_required, ic.remediation_status,
+                EXISTS (
+                    SELECT 1
+                    FROM public.cluster_reports cr
+                    JOIN public.reports r ON r.id = cr.report_id
+                    WHERE cr.cluster_id = cp.cluster_id
+                      AND r.user_id = $1
+                ) AS user_is_original_reporter,
+                cp.created_at
+            FROM public.cleanup_projects cp
+            JOIN public.ngo_partners np ON np.id = cp.ngo_id
+            JOIN public.incident_clusters ic ON ic.id = cp.cluster_id
+            WHERE cp.id = $2
+        """
+        async with self._pool.acquire(timeout=5) as conn:
+            row = await conn.fetchrow(query, user_id, project_id)
+        return self._format_cleanup_project(row) if row is not None else None
+
+    async def create_cleanup_project(
+        self,
+        *,
+        user_id: UUID,
+        cluster_id: UUID,
+        ngo_id: UUID,
+        title: str,
+        scheduled_start: datetime,
+        scheduled_end: datetime,
+        safety_requirements: str,
+        participant_roles: list[dict[str, Any]],
+        budget_inr: float,
+        settings: Settings,
+    ) -> dict[str, Any]:
+        """Create a proposed NGO cleanup project with duplicate and overlap checks."""
+        if scheduled_end <= scheduled_start:
+            raise AppError(
+                code="VALIDATION_ERROR",
+                message="scheduled_end must be after scheduled_start.",
+                status_code=422,
+            )
+
+        async with self._pool.acquire(timeout=5) as conn:
+            async with conn.transaction():
+                await self._require_ngo_member(
+                    conn, ngo_id=ngo_id, user_id=user_id, require_approved_ngo=True
+                )
+
+                cluster = await conn.fetchrow(
+                    """
+                    SELECT
+                        id, status,
+                        extensions.ST_Y(center_public::extensions.geometry) AS public_lat,
+                        extensions.ST_X(center_public::extensions.geometry) AS public_lng
+                    FROM public.incident_clusters
+                    WHERE id = $1
+                    FOR UPDATE
+                    """,
+                    cluster_id,
+                )
+                if cluster is None:
+                    raise AppError(
+                        code="RESOURCE_NOT_FOUND",
+                        message="Incident cluster not found.",
+                        status_code=404,
+                    )
+                if cluster["status"] not in ("active", "ngo_approved"):
+                    raise AppError(
+                        code="REPORT_CONFLICT",
+                        message="Cluster is not eligible for a cleanup project.",
+                        status_code=409,
+                    )
+
+                existing_active = await conn.fetchval(
+                    """
+                    SELECT id
+                    FROM public.cleanup_projects
+                    WHERE cluster_id = $1
+                      AND project_status IN ('draft', 'open_for_registration', 'in_progress')
+                      AND funding_status <> 'rejected'
+                    LIMIT 1
+                    """,
+                    cluster_id,
+                )
+                if existing_active is not None:
+                    raise AppError(
+                        code="REPORT_CONFLICT",
+                        message="An active or proposed cleanup project already exists for this cluster.",
+                        status_code=409,
+                    )
+
+                public_lat = float(cluster["public_lat"])
+                public_lng = float(cluster["public_lng"])
+                overlap_required = bool(
+                    await conn.fetchval(
+                        """
+                        SELECT EXISTS (
+                            SELECT 1
+                            FROM public.cleanup_projects cp
+                            WHERE cp.cluster_id <> $1
+                              AND cp.project_status IN ('draft', 'open_for_registration', 'in_progress')
+                              AND cp.funding_status <> 'rejected'
+                              AND extensions.ST_DWithin(
+                                  cp.location_public,
+                                  extensions.ST_SetSRID(extensions.ST_MakePoint($2, $3), 4326)::extensions.geography,
+                                  $4
+                              )
+                        )
+                        """,
+                        cluster_id,
+                        public_lng,
+                        public_lat,
+                        float(settings.CLUSTER_RADIUS_METRES),
+                    )
+                )
+
+                try:
+                    project_id = await conn.fetchval(
+                        """
+                        INSERT INTO public.cleanup_projects (
+                            cluster_id, ngo_id, created_by, title, location_public,
+                            scheduled_start, scheduled_end, safety_requirements,
+                            participant_roles_json, budget_inr, overlap_review_required
+                        )
+                        VALUES (
+                            $1, $2, $3, $4,
+                            extensions.ST_SetSRID(extensions.ST_MakePoint($5, $6), 4326)::extensions.geography,
+                            $7, $8, $9, $10::jsonb, $11, $12
+                        )
+                        RETURNING id
+                        """,
+                        cluster_id,
+                        ngo_id,
+                        user_id,
+                        title,
+                        public_lng,
+                        public_lat,
+                        scheduled_start,
+                        scheduled_end,
+                        safety_requirements,
+                        json.dumps(participant_roles),
+                        budget_inr,
+                        overlap_required,
+                    )
+                except asyncpg.UniqueViolationError as exc:
+                    raise AppError(
+                        code="REPORT_CONFLICT",
+                        message="An active or proposed cleanup project already exists for this cluster.",
+                        status_code=409,
+                    ) from exc
+
+                await conn.execute(
+                    """
+                    UPDATE public.incident_clusters
+                    SET remediation_status = 'cleanup_proposed'
+                    WHERE id = $1
+                    """,
+                    cluster_id,
+                )
+
+        created = await self.get_cleanup_project(project_id=project_id, user_id=user_id)
+        if created is None:
+            raise AppError(
+                code="INTERNAL_ERROR",
+                message="Created cleanup project could not be reloaded.",
+                status_code=500,
+            )
+        return created
+
+    async def approve_cleanup_funding(
+        self, *, project_id: UUID, approver_user_id: UUID
+    ) -> dict[str, Any]:
+        """Approve funding independently (reviewer/admin, non-creator, non-NGO-member)."""
+        async with self._pool.acquire(timeout=5) as conn:
+            async with conn.transaction():
+                has_role = await conn.fetchval(
+                    """
+                    SELECT EXISTS (
+                        SELECT 1
+                        FROM public.user_roles
+                        WHERE user_id = $1
+                          AND role IN ('reviewer', 'admin')
+                    )
+                    """,
+                    approver_user_id,
+                )
+                if not has_role:
+                    raise AppError(
+                        code="FORBIDDEN",
+                        message="Reviewer or admin role required to approve cleanup funding.",
+                        status_code=403,
+                    )
+
+                project = await conn.fetchrow(
+                    """
+                    SELECT
+                        cp.id, cp.cluster_id, cp.ngo_id, cp.created_by,
+                        cp.funding_status, cp.project_status, cp.overlap_review_required,
+                        np.verification_status AS ngo_verification_status
+                    FROM public.cleanup_projects cp
+                    JOIN public.ngo_partners np ON np.id = cp.ngo_id
+                    WHERE cp.id = $1
+                    FOR UPDATE OF cp
+                    """,
+                    project_id,
+                )
+                if project is None:
+                    raise AppError(
+                        code="RESOURCE_NOT_FOUND",
+                        message="Cleanup project not found.",
+                        status_code=404,
+                    )
+
+                if project["created_by"] == approver_user_id:
+                    raise AppError(
+                        code="FORBIDDEN",
+                        message="Project creator cannot approve their own cleanup funding.",
+                        status_code=403,
+                    )
+
+                same_ngo = await conn.fetchval(
+                    """
+                    SELECT EXISTS (
+                        SELECT 1
+                        FROM public.ngo_members
+                        WHERE ngo_id = $1 AND user_id = $2
+                    )
+                    """,
+                    project["ngo_id"],
+                    approver_user_id,
+                )
+                if same_ngo:
+                    raise AppError(
+                        code="FORBIDDEN",
+                        message="NGO members cannot approve funding for their own NGO cleanup project.",
+                        status_code=403,
+                    )
+
+                if project["ngo_verification_status"] != "approved":
+                    raise AppError(
+                        code="REPORT_CONFLICT",
+                        message="Cleanup funding requires an approved NGO partner.",
+                        status_code=409,
+                    )
+                if project["overlap_review_required"]:
+                    raise AppError(
+                        code="REPORT_CONFLICT",
+                        message="Nearby cleanup overlap review must be resolved before funding approval.",
+                        status_code=409,
+                    )
+                if project["funding_status"] != "proposed" or project["project_status"] != "draft":
+                    raise AppError(
+                        code="REPORT_CONFLICT",
+                        message="Cleanup project is not in proposed draft state.",
+                        status_code=409,
+                    )
+
+                await conn.execute(
+                    """
+                    UPDATE public.cleanup_projects
+                    SET funding_status = 'funded',
+                        project_status = 'open_for_registration',
+                        approved_by = $2,
+                        approved_at = now()
+                    WHERE id = $1
+                    """,
+                    project_id,
+                    approver_user_id,
+                )
+                await conn.execute(
+                    """
+                    UPDATE public.incident_clusters
+                    SET remediation_status = 'funded',
+                        status = 'ngo_approved'
+                    WHERE id = $1
+                    """,
+                    project["cluster_id"],
+                )
+
+        updated = await self.get_cleanup_project(project_id=project_id, user_id=approver_user_id)
+        if updated is None:
+            raise AppError(
+                code="INTERNAL_ERROR",
+                message="Approved cleanup project could not be reloaded.",
+                status_code=500,
+            )
+        return updated
+
+    async def apply_for_cleanup(
+        self,
+        *,
+        project_id: UUID,
+        user_id: UUID,
+        role_name: str,
+        participation_type: str,
+    ) -> dict[str, Any]:
+        """Apply for a funded cleanup project; blocks paid roles for original reporters."""
+        async with self._pool.acquire(timeout=5) as conn:
+            async with conn.transaction():
+                project = await conn.fetchrow(
+                    """
+                    SELECT id, cluster_id, project_status
+                    FROM public.cleanup_projects
+                    WHERE id = $1
+                    """,
+                    project_id,
+                )
+                if project is None:
+                    raise AppError(
+                        code="RESOURCE_NOT_FOUND",
+                        message="Cleanup project not found.",
+                        status_code=404,
+                    )
+                if project["project_status"] != "open_for_registration":
+                    raise AppError(
+                        code="REPORT_CONFLICT",
+                        message="Cleanup project is not open for registration.",
+                        status_code=409,
+                    )
+
+                is_original_reporter = bool(
+                    await conn.fetchval(
+                        """
+                        SELECT EXISTS (
+                            SELECT 1
+                            FROM public.cluster_reports cr
+                            JOIN public.reports r ON r.id = cr.report_id
+                            WHERE cr.cluster_id = $1
+                              AND r.user_id = $2
+                        )
+                        """,
+                        project["cluster_id"],
+                        user_id,
+                    )
+                )
+                if is_original_reporter and participation_type == "paid":
+                    raise AppError(
+                        status_code=403,
+                        code="FORBIDDEN",
+                        message=(
+                            "Original reporters cannot receive paid compensation for their own "
+                            "reported incident; unpaid volunteer participation is allowed."
+                        ),
+                    )
+
+                try:
+                    row = await conn.fetchrow(
+                        """
+                        INSERT INTO public.cleanup_applications (
+                            project_id, user_id, role_name, participation_type, is_original_reporter
+                        )
+                        VALUES ($1, $2, $3, $4, $5)
+                        RETURNING
+                            id, project_id, user_id, role_name, participation_type,
+                            status, is_original_reporter, created_at
+                        """,
+                        project_id,
+                        user_id,
+                        role_name,
+                        participation_type,
+                        is_original_reporter,
+                    )
+                except asyncpg.UniqueViolationError as exc:
+                    raise AppError(
+                        code="REPORT_CONFLICT",
+                        message="You have already applied for this cleanup project.",
+                        status_code=409,
+                    ) from exc
+                except asyncpg.ForeignKeyViolationError as exc:
+                    raise AppError(
+                        code="VALIDATION_ERROR",
+                        message=PROFILE_REQUIRED_MESSAGE,
+                        status_code=422,
+                    ) from exc
+        return dict(row)
+
+    async def decide_cleanup_application(
+        self,
+        *,
+        project_id: UUID,
+        app_id: UUID,
+        actor_user_id: UUID,
+        status: str,
+    ) -> dict[str, Any]:
+        """Select or reject a cleanup application as an NGO member."""
+        async with self._pool.acquire(timeout=5) as conn:
+            async with conn.transaction():
+                ngo_id = await conn.fetchval(
+                    "SELECT ngo_id FROM public.cleanup_projects WHERE id = $1",
+                    project_id,
+                )
+                if ngo_id is None:
+                    raise AppError(
+                        code="RESOURCE_NOT_FOUND",
+                        message="Cleanup project not found.",
+                        status_code=404,
+                    )
+                await self._require_ngo_member(conn, ngo_id=ngo_id, user_id=actor_user_id)
+
+                row = await conn.fetchrow(
+                    """
+                    UPDATE public.cleanup_applications
+                    SET status = $3
+                    WHERE id = $1 AND project_id = $2
+                    RETURNING
+                        id, project_id, user_id, role_name, participation_type,
+                        status, is_original_reporter, created_at
+                    """,
+                    app_id,
+                    project_id,
+                    status,
+                )
+                if row is None:
+                    raise AppError(
+                        code="RESOURCE_NOT_FOUND",
+                        message="Cleanup application not found.",
+                        status_code=404,
+                    )
+        return dict(row)
+
+    async def record_cleanup_attendance(
+        self,
+        *,
+        project_id: UUID,
+        actor_user_id: UUID,
+        application_id: UUID,
+        verified_hours: float,
+        training_completed: bool,
+        training_code: str | None = None,
+        certificate_issued: bool,
+        compensation_status: str,
+        payout_amount_inr: float,
+        payout_reference: str | None,
+    ) -> dict[str, Any]:
+        """Record supervisor-verified attendance, training, certificate, and compensation."""
+        async with self._pool.acquire(timeout=5) as conn:
+            async with conn.transaction():
+                ngo_id = await conn.fetchval(
+                    "SELECT ngo_id FROM public.cleanup_projects WHERE id = $1",
+                    project_id,
+                )
+                if ngo_id is None:
+                    raise AppError(
+                        code="RESOURCE_NOT_FOUND",
+                        message="Cleanup project not found.",
+                        status_code=404,
+                    )
+                await self._require_ngo_member(conn, ngo_id=ngo_id, user_id=actor_user_id)
+
+                app_row = await conn.fetchrow(
+                    """
+                    SELECT id, user_id, participation_type
+                    FROM public.cleanup_applications
+                    WHERE id = $1 AND project_id = $2
+                    """,
+                    application_id,
+                    project_id,
+                )
+                if app_row is None:
+                    raise AppError(
+                        code="RESOURCE_NOT_FOUND",
+                        message="Cleanup application not found.",
+                        status_code=404,
+                    )
+
+                effective_comp_status = compensation_status
+                effective_payout = payout_amount_inr
+                if app_row["participation_type"] == "volunteer_unpaid":
+                    effective_comp_status = "not_applicable"
+                    effective_payout = 0.0
+
+                row = await conn.fetchrow(
+                    """
+                    INSERT INTO public.cleanup_attendance_records (
+                        application_id, project_id, user_id, verified_hours,
+                        training_completed, training_code, certificate_issued,
+                        verified_by_supervisor_id, compensation_status,
+                        payout_amount_inr, payout_reference
+                    )
+                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+                    ON CONFLICT (application_id) DO UPDATE
+                    SET verified_hours = EXCLUDED.verified_hours,
+                        training_completed = EXCLUDED.training_completed,
+                        training_code = EXCLUDED.training_code,
+                        certificate_issued = EXCLUDED.certificate_issued,
+                        verified_by_supervisor_id = EXCLUDED.verified_by_supervisor_id,
+                        compensation_status = EXCLUDED.compensation_status,
+                        payout_amount_inr = EXCLUDED.payout_amount_inr,
+                        payout_reference = EXCLUDED.payout_reference
+                    RETURNING
+                        id, application_id, project_id, user_id, verified_hours,
+                        training_completed, training_code, certificate_issued,
+                        verified_by_supervisor_id, compensation_status,
+                        payout_amount_inr, payout_reference, created_at
+                    """,
+                    application_id,
+                    project_id,
+                    app_row["user_id"],
+                    verified_hours,
+                    training_completed,
+                    training_code,
+                    certificate_issued,
+                    actor_user_id,
+                    effective_comp_status,
+                    effective_payout,
+                    payout_reference,
+                )
+                await self.recalculate_user_badges(app_row["user_id"], conn=conn)
+        data = dict(row)
+        data["verified_hours"] = float(data["verified_hours"])
+        data["payout_amount_inr"] = float(data["payout_amount_inr"])
+        return data
+
+    async def complete_cleanup_project(
+        self,
+        *,
+        project_id: UUID,
+        actor_user_id: UUID,
+        completion_notes: str,
+        waste_handover_summary: str,
+        after_media_storage_path: str | None,
+    ) -> dict[str, Any]:
+        """Mark cleanup completed and move cluster to reassessment_needed without downgrading risk."""
+        async with self._pool.acquire(timeout=5) as conn:
+            async with conn.transaction():
+                project = await conn.fetchrow(
+                    """
+                    SELECT id, cluster_id, ngo_id, project_status
+                    FROM public.cleanup_projects
+                    WHERE id = $1
+                    FOR UPDATE
+                    """,
+                    project_id,
+                )
+                if project is None:
+                    raise AppError(
+                        code="RESOURCE_NOT_FOUND",
+                        message="Cleanup project not found.",
+                        status_code=404,
+                    )
+                await self._require_ngo_member(
+                    conn, ngo_id=project["ngo_id"], user_id=actor_user_id
+                )
+
+                if project["project_status"] in ("completed", "cancelled"):
+                    raise AppError(
+                        code="REPORT_CONFLICT",
+                        message="Cleanup project is already completed or cancelled.",
+                        status_code=409,
+                    )
+
+                await conn.execute(
+                    """
+                    INSERT INTO public.cleanup_completion_records (
+                        project_id, cluster_id, completion_notes,
+                        waste_handover_summary, after_media_storage_path,
+                        reassessment_status, verified_by
+                    )
+                    VALUES ($1, $2, $3, $4, $5, 'pending_fresh_evidence', $6)
+                    """,
+                    project_id,
+                    project["cluster_id"],
+                    completion_notes,
+                    waste_handover_summary,
+                    after_media_storage_path,
+                    actor_user_id,
+                )
+                await conn.execute(
+                    """
+                    UPDATE public.cleanup_projects
+                    SET project_status = 'completed'
+                    WHERE id = $1
+                    """,
+                    project_id,
+                )
+                await conn.execute(
+                    """
+                    UPDATE public.incident_clusters
+                    SET status = 'reassessment_needed',
+                        remediation_status = 'completed_pending_reassessment',
+                        requires_reassessment = true
+                    WHERE id = $1
+                    """,
+                    project["cluster_id"],
+                )
+
+                participant_rows = await conn.fetch(
+                    """
+                    SELECT DISTINCT user_id
+                    FROM public.cleanup_attendance_records
+                    WHERE project_id = $1
+                    """,
+                    project_id,
+                )
+                for p_row in participant_rows:
+                    await self.recalculate_user_badges(p_row["user_id"], conn=conn)
+
+        return {
+            "project_id": project_id,
+            "cluster_id": project["cluster_id"],
+            "project_status": "completed",
+            "remediation_status": "completed_pending_reassessment",
+            "requires_reassessment": True,
+        }
+
+    async def ensure_user_not_restricted(
+        self,
+        *,
+        user_id: UUID,
+        blocked_action: str,
+    ) -> None:
+        """Raise 403 ACCOUNT_RESTRICTED if the user has an active, non-expired restriction."""
+        query = """
+            SELECT
+                ar.id,
+                ar.user_id,
+                ar.violation_number,
+                ar.reason,
+                ar.restricted_from,
+                ar.restricted_until,
+                ar.manual_review_required,
+                ar.status,
+                ar.overturned_at,
+                (
+                    SELECT ra.status
+                    FROM public.restriction_appeals ra
+                    WHERE ra.restriction_id = ar.id
+                    ORDER BY ra.created_at DESC
+                    LIMIT 1
+                ) AS appeal_status
+            FROM public.account_restrictions ar
+            WHERE ar.user_id = $1
+              AND ar.status = 'active'
+              AND ar.overturned_at IS NULL
+            ORDER BY ar.restricted_until DESC
+            LIMIT 1
+        """
+        async with self._pool.acquire(timeout=5) as conn:
+            row = await conn.fetchrow(query, user_id)
+        raise_if_restricted(
+            dict(row) if row is not None else None,
+            blocked_action,
+            datetime.now(timezone.utc),
+        )
+
+    async def recalculate_user_badges(
+        self,
+        user_id: UUID,
+        *,
+        conn: asyncpg.Connection | None = None,
+    ) -> list[str]:
+        """Re-evaluate and sync all 13 non-monetary badges for user_id."""
+
+        async def _run(c: asyncpg.Connection) -> list[str]:
+            report_rows = await c.fetch(
+                """
+                SELECT
+                    r.id AS report_id,
+                    r.status,
+                    aa.reportability,
+                    (
+                        SELECT cr.cluster_id
+                        FROM public.cluster_reports cr
+                        WHERE cr.report_id = r.id
+                        ORDER BY cr.cluster_id
+                        LIMIT 1
+                    ) AS cluster_id
+                FROM public.reports r
+                LEFT JOIN LATERAL (
+                    SELECT reportability
+                    FROM public.ai_analyses
+                    WHERE report_id = r.id
+                    ORDER BY created_at DESC
+                    LIMIT 1
+                ) aa ON true
+                WHERE r.user_id = $1
+                """,
+                user_id,
+            )
+            attendance_rows = await c.fetch(
+                """
+                SELECT
+                    car.id,
+                    car.application_id,
+                    car.project_id,
+                    car.verified_hours,
+                    car.training_completed,
+                    car.training_code,
+                    cp.project_status
+                FROM public.cleanup_attendance_records car
+                JOIN public.cleanup_projects cp ON cp.id = car.project_id
+                WHERE car.user_id = $1
+                """,
+                user_id,
+            )
+            result = evaluate_user_badges(
+                [dict(r) for r in report_rows],
+                [dict(a) for a in attendance_rows],
+            )
+            evidence_json = json.dumps(
+                {
+                    "verified_reports": result.verified_reports_count,
+                    "completed_cleanups": result.completed_cleanups_count,
+                }
+            )
+            for code in result.earned_codes:
+                await c.execute(
+                    """
+                    INSERT INTO public.user_badges (
+                        user_id, badge_code, earned_at, evidence_ref, revoked_at
+                    )
+                    VALUES ($1, $2, now(), $3::jsonb, NULL)
+                    ON CONFLICT (user_id, badge_code) DO UPDATE
+                    SET revoked_at = NULL,
+                        evidence_ref = EXCLUDED.evidence_ref
+                    """,
+                    user_id,
+                    code,
+                    evidence_json,
+                )
+            if result.revoked_codes:
+                await c.execute(
+                    """
+                    UPDATE public.user_badges
+                    SET revoked_at = now()
+                    WHERE user_id = $1
+                      AND badge_code = ANY($2::text[])
+                      AND revoked_at IS NULL
+                    """,
+                    user_id,
+                    result.revoked_codes,
+                )
+            return result.earned_codes
+
+        if conn is not None:
+            return await _run(conn)
+        async with self._pool.acquire(timeout=5) as acquired:
+            async with acquired.transaction():
+                return await _run(acquired)
+
+    async def cancel_cleanup_application(
+        self,
+        *,
+        project_id: UUID,
+        user_id: UUID,
+    ) -> dict[str, Any]:
+        """Cancel a user's cleanup application before the cancellation deadline."""
+        now = datetime.now(timezone.utc)
+        async with self._pool.acquire(timeout=5) as conn:
+            async with conn.transaction():
+                row = await conn.fetchrow(
+                    """
+                    SELECT
+                        ca.id, ca.project_id, ca.user_id, ca.role_name,
+                        ca.participation_type, ca.status, ca.is_original_reporter,
+                        ca.cancellation_deadline, ca.cancelled_at, ca.created_at,
+                        cp.scheduled_start
+                    FROM public.cleanup_applications ca
+                    JOIN public.cleanup_projects cp ON cp.id = ca.project_id
+                    WHERE ca.project_id = $1 AND ca.user_id = $2
+                    FOR UPDATE
+                    """,
+                    project_id,
+                    user_id,
+                )
+                if row is None:
+                    raise AppError(
+                        code="RESOURCE_NOT_FOUND",
+                        message="Cleanup application not found.",
+                        status_code=404,
+                    )
+                if row["status"] == "cancelled":
+                    return dict(row)
+                if row["status"] in ("attended", "completed", "no_show"):
+                    raise AppError(
+                        code="REPORT_CONFLICT",
+                        message="Completed or attended applications cannot be cancelled.",
+                        status_code=409,
+                    )
+                deadline = row["cancellation_deadline"] or row["scheduled_start"]
+                if deadline is not None and now > deadline:
+                    raise AppError(
+                        code="REPORT_CONFLICT",
+                        message="Cancellation deadline has passed.",
+                        status_code=409,
+                    )
+                updated = await conn.fetchrow(
+                    """
+                    UPDATE public.cleanup_applications
+                    SET status = 'cancelled',
+                        cancelled_at = now()
+                    WHERE id = $1
+                    RETURNING
+                        id, project_id, user_id, role_name, participation_type,
+                        status, is_original_reporter, cancelled_at, created_at
+                    """,
+                    row["id"],
+                )
+        return dict(updated)
+
+    async def submit_no_show_allegation(
+        self,
+        *,
+        project_id: UUID,
+        actor_user_id: UUID,
+        application_id: UUID,
+        reason: str,
+        evidence_summary: str,
+    ) -> dict[str, Any]:
+        """Submit an NGO no-show allegation (never auto-restricts)."""
+        async with self._pool.acquire(timeout=5) as conn:
+            async with conn.transaction():
+                project = await conn.fetchrow(
+                    "SELECT id, cluster_id, ngo_id FROM public.cleanup_projects WHERE id = $1",
+                    project_id,
+                )
+                if project is None:
+                    raise AppError(
+                        code="RESOURCE_NOT_FOUND",
+                        message="Cleanup project not found.",
+                        status_code=404,
+                    )
+                await self._require_ngo_member(
+                    conn, ngo_id=project["ngo_id"], user_id=actor_user_id
+                )
+
+                app_row = await conn.fetchrow(
+                    """
+                    SELECT id, user_id, status, cancelled_at, cancellation_deadline
+                    FROM public.cleanup_applications
+                    WHERE id = $1 AND project_id = $2
+                    FOR UPDATE
+                    """,
+                    application_id,
+                    project_id,
+                )
+                if app_row is None:
+                    raise AppError(
+                        code="RESOURCE_NOT_FOUND",
+                        message="Cleanup application not found.",
+                        status_code=404,
+                    )
+                if app_row["status"] == "cancelled":
+                    raise AppError(
+                        code="REPORT_CONFLICT",
+                        message="Cannot submit a no-show allegation for a cancelled application.",
+                        status_code=409,
+                    )
+
+                try:
+                    allegation = await conn.fetchrow(
+                        """
+                        INSERT INTO public.no_show_allegations (
+                            application_id, project_id, user_id, ngo_id,
+                            reported_by, reason, evidence_summary, status
+                        )
+                        VALUES ($1, $2, $3, $4, $5, $6, $7, 'alleged')
+                        RETURNING
+                            id, application_id, project_id, user_id, ngo_id,
+                            reported_by, reason, evidence_summary, status, created_at
+                        """,
+                        application_id,
+                        project_id,
+                        app_row["user_id"],
+                        project["ngo_id"],
+                        actor_user_id,
+                        reason,
+                        evidence_summary,
+                    )
+                except asyncpg.UniqueViolationError as exc:
+                    raise AppError(
+                        code="REPORT_CONFLICT",
+                        message="A no-show allegation already exists for this application.",
+                        status_code=409,
+                    ) from exc
+
+                assessment_id = await conn.fetchval(
+                    """
+                    SELECT id
+                    FROM public.risk_assessments
+                    WHERE cluster_id = $1
+                    ORDER BY assessed_at DESC
+                    LIMIT 1
+                    """,
+                    project["cluster_id"],
+                )
+                if assessment_id is not None:
+                    await conn.execute(
+                        """
+                        INSERT INTO public.notifications (
+                            user_id, assessment_id, cluster_id, title, body, status
+                        )
+                        VALUES ($1, $2, $3, $4, $5, 'unread')
+                        ON CONFLICT (user_id, cluster_id, assessment_id) DO NOTHING
+                        """,
+                        app_row["user_id"],
+                        assessment_id,
+                        project["cluster_id"],
+                        "Cleanup attendance review notice",
+                        "An NGO supervisor submitted a no-show report pending independent review.",
+                    )
+        return dict(allegation)
+
+    async def _require_independent_moderator(
+        self,
+        conn: asyncpg.Connection,
+        *,
+        user_id: UUID,
+        ngo_id: UUID | None,
+        subject_user_id: UUID,
+    ) -> None:
+        """Verify caller is reviewer/admin, not the subject, and not in the NGO."""
+        role_count = await conn.fetchval(
+            """
+            SELECT COUNT(*)::int
+            FROM public.user_roles
+            WHERE user_id = $1 AND role IN ('reviewer', 'admin')
+            """,
+            user_id,
+        )
+        if not role_count:
+            raise AppError(
+                code="FORBIDDEN",
+                message="Independent reviewer or admin role is required.",
+                status_code=403,
+            )
+        if user_id == subject_user_id:
+            raise AppError(
+                code="FORBIDDEN",
+                message="Moderators cannot decide their own case.",
+                status_code=403,
+            )
+        if ngo_id is not None:
+            is_ngo_member = await conn.fetchval(
+                """
+                SELECT EXISTS (
+                    SELECT 1 FROM public.ngo_members
+                    WHERE ngo_id = $1 AND user_id = $2
+                )
+                """,
+                ngo_id,
+                user_id,
+            )
+            if is_ngo_member:
+                raise AppError(
+                    code="FORBIDDEN",
+                    message="NGO members cannot decide moderation actions for their own NGO.",
+                    status_code=403,
+                )
+
+    async def decide_no_show_allegation(
+        self,
+        *,
+        allegation_id: UUID,
+        reviewer_user_id: UUID,
+        decision: str,
+        settings: Settings,
+    ) -> dict[str, Any]:
+        """Independently confirm or reject a no-show allegation."""
+        now = datetime.now(timezone.utc)
+        async with self._pool.acquire(timeout=5) as conn:
+            async with conn.transaction():
+                allegation = await conn.fetchrow(
+                    """
+                    SELECT id, application_id, project_id, user_id, ngo_id, reason, status
+                    FROM public.no_show_allegations
+                    WHERE id = $1
+                    FOR UPDATE
+                    """,
+                    allegation_id,
+                )
+                if allegation is None:
+                    raise AppError(
+                        code="RESOURCE_NOT_FOUND",
+                        message="No-show allegation not found.",
+                        status_code=404,
+                    )
+                await self._require_independent_moderator(
+                    conn,
+                    user_id=reviewer_user_id,
+                    ngo_id=allegation["ngo_id"],
+                    subject_user_id=allegation["user_id"],
+                )
+                if allegation["status"] != "alleged":
+                    raise AppError(
+                        code="REPORT_CONFLICT",
+                        message="No-show allegation has already been decided.",
+                        status_code=409,
+                    )
+
+                next_status = "confirmed" if decision == "confirm" else "rejected"
+                updated = await conn.fetchrow(
+                    """
+                    UPDATE public.no_show_allegations
+                    SET status = $2,
+                        reviewed_by = $3,
+                        reviewed_at = $4
+                    WHERE id = $1
+                    RETURNING id, status, reviewed_by, reviewed_at
+                    """,
+                    allegation_id,
+                    next_status,
+                    reviewer_user_id,
+                    now,
+                )
+
+                restriction_data: dict[str, Any] | None = None
+                if decision == "confirm":
+                    await conn.execute(
+                        "UPDATE public.cleanup_applications SET status = 'no_show' WHERE id = $1",
+                        allegation["application_id"],
+                    )
+                    confirmed_count = await conn.fetchval(
+                        """
+                        SELECT COUNT(*)::int
+                        FROM public.no_show_allegations
+                        WHERE user_id = $1
+                          AND status = 'confirmed'
+                          AND created_at >= now() - ($2 * interval '1 month')
+                        """,
+                        allegation["user_id"],
+                        settings.RESTRICTION_ROLLING_MONTHS,
+                    )
+                    violation_number, restricted_until, manual_review = (
+                        compute_progressive_restriction(
+                            int(confirmed_count or 1),
+                            settings,
+                            now,
+                        )
+                    )
+                    restriction_row = await conn.fetchrow(
+                        """
+                        INSERT INTO public.account_restrictions (
+                            user_id, allegation_id, violation_number, reason,
+                            restricted_from, restricted_until, manual_review_required, status
+                        )
+                        VALUES ($1, $2, $3, $4, $5, $6, $7, 'active')
+                        RETURNING
+                            id, user_id, allegation_id, violation_number, reason,
+                            restricted_from, restricted_until, manual_review_required, status
+                        """,
+                        allegation["user_id"],
+                        allegation_id,
+                        violation_number,
+                        allegation["reason"],
+                        now,
+                        restricted_until,
+                        manual_review,
+                    )
+                    restriction_data = dict(restriction_row)
+
+        return {
+            "allegation_id": updated["id"],
+            "status": updated["status"],
+            "reviewed_by": updated["reviewed_by"],
+            "reviewed_at": updated["reviewed_at"],
+            "restriction": restriction_data,
+        }
+
+    async def submit_restriction_appeal(
+        self,
+        *,
+        restriction_id: UUID,
+        user_id: UUID,
+        appeal_reason: str,
+    ) -> dict[str, Any]:
+        """Allow a restricted user to submit an appeal against their active restriction."""
+        async with self._pool.acquire(timeout=5) as conn:
+            async with conn.transaction():
+                restriction = await conn.fetchrow(
+                    """
+                    SELECT id, user_id, allegation_id, status, overturned_at
+                    FROM public.account_restrictions
+                    WHERE id = $1
+                    FOR UPDATE
+                    """,
+                    restriction_id,
+                )
+                if restriction is None:
+                    raise AppError(
+                        code="RESOURCE_NOT_FOUND",
+                        message="Account restriction not found.",
+                        status_code=404,
+                    )
+                if restriction["user_id"] != user_id:
+                    raise AppError(
+                        code="FORBIDDEN",
+                        message="Only the restricted account owner may appeal this restriction.",
+                        status_code=403,
+                    )
+                if restriction["status"] != "active" or restriction["overturned_at"] is not None:
+                    raise AppError(
+                        code="REPORT_CONFLICT",
+                        message="Only active restrictions can be appealed.",
+                        status_code=409,
+                    )
+                existing = await conn.fetchval(
+                    """
+                    SELECT id FROM public.restriction_appeals
+                    WHERE restriction_id = $1 AND status = 'submitted'
+                    LIMIT 1
+                    """,
+                    restriction_id,
+                )
+                if existing is not None:
+                    raise AppError(
+                        code="REPORT_CONFLICT",
+                        message="An appeal has already been submitted for this restriction.",
+                        status_code=409,
+                    )
+                appeal = await conn.fetchrow(
+                    """
+                    INSERT INTO public.restriction_appeals (
+                        restriction_id, allegation_id, user_id, appeal_reason, status
+                    )
+                    VALUES ($1, $2, $3, $4, 'submitted')
+                    RETURNING
+                        id, restriction_id, allegation_id, user_id,
+                        appeal_reason, status, created_at
+                    """,
+                    restriction_id,
+                    restriction["allegation_id"],
+                    user_id,
+                    appeal_reason,
+                )
+        return dict(appeal)
+
+    async def decide_restriction_appeal(
+        self,
+        *,
+        appeal_id: UUID,
+        reviewer_user_id: UUID,
+        decision: str,
+        reviewer_notes: str | None,
+    ) -> dict[str, Any]:
+        """Independently approve (overturn) or reject a restriction appeal."""
+        now = datetime.now(timezone.utc)
+        async with self._pool.acquire(timeout=5) as conn:
+            async with conn.transaction():
+                appeal = await conn.fetchrow(
+                    """
+                    SELECT
+                        ra.id, ra.restriction_id, ra.allegation_id, ra.user_id, ra.status,
+                        nsa.ngo_id
+                    FROM public.restriction_appeals ra
+                    LEFT JOIN public.no_show_allegations nsa ON nsa.id = ra.allegation_id
+                    WHERE ra.id = $1
+                    FOR UPDATE OF ra
+                    """,
+                    appeal_id,
+                )
+                if appeal is None:
+                    raise AppError(
+                        code="RESOURCE_NOT_FOUND",
+                        message="Restriction appeal not found.",
+                        status_code=404,
+                    )
+                await self._require_independent_moderator(
+                    conn,
+                    user_id=reviewer_user_id,
+                    ngo_id=appeal["ngo_id"],
+                    subject_user_id=appeal["user_id"],
+                )
+                if appeal["status"] != "submitted":
+                    raise AppError(
+                        code="REPORT_CONFLICT",
+                        message="Appeal has already been decided.",
+                        status_code=409,
+                    )
+
+                next_status = "approved" if decision == "approve" else "rejected"
+                await conn.execute(
+                    """
+                    UPDATE public.restriction_appeals
+                    SET status = $2,
+                        reviewed_by = $3,
+                        reviewer_notes = $4,
+                        reviewed_at = $5
+                    WHERE id = $1
+                    """,
+                    appeal_id,
+                    next_status,
+                    reviewer_user_id,
+                    reviewer_notes,
+                    now,
+                )
+
+                restriction_status = "active"
+                if decision == "approve":
+                    restriction_status = "overturned"
+                    await conn.execute(
+                        """
+                        UPDATE public.account_restrictions
+                        SET status = 'overturned',
+                            overturned_by = $2,
+                            overturned_at = $3
+                        WHERE id = $1
+                        """,
+                        appeal["restriction_id"],
+                        reviewer_user_id,
+                        now,
+                    )
+                    if appeal["allegation_id"] is not None:
+                        await conn.execute(
+                            """
+                            UPDATE public.no_show_allegations
+                            SET status = 'overturned',
+                                reviewed_by = $2,
+                                reviewed_at = $3
+                            WHERE id = $1
+                            """,
+                            appeal["allegation_id"],
+                            reviewer_user_id,
+                            now,
+                        )
+
+        return {
+            "appeal_id": appeal_id,
+            "restriction_id": appeal["restriction_id"],
+            "status": next_status,
+            "restriction_status": restriction_status,
+            "reviewed_by": reviewer_user_id,
+            "reviewed_at": now,
+        }
+
+    async def get_profile_dashboard(self, *, user_id: UUID) -> dict[str, Any] | None:
+        """Fetch full profile dashboard (stats, badges, my_reports, ngo_history, restriction)."""
+        now = datetime.now(timezone.utc)
+        async with self._pool.acquire(timeout=5) as conn:
+            profile_row = await conn.fetchrow(
+                """
+                SELECT user_id, username, display_name, avatar_storage_path, is_deleted, created_at
+                FROM public.profiles
+                WHERE user_id = $1
+                """,
+                user_id,
+            )
+            if profile_row is None:
+                return None
+
+            report_rows = await conn.fetch(
+                """
+                SELECT
+                    r.id,
+                    r.category,
+                    r.status,
+                    aa.reportability,
+                    extensions.ST_Y(r.location_public::extensions.geometry) AS public_lat,
+                    extensions.ST_X(r.location_public::extensions.geometry) AS public_lng,
+                    r.observed_at,
+                    r.created_at,
+                    (
+                        SELECT cr.cluster_id
+                        FROM public.cluster_reports cr
+                        WHERE cr.report_id = r.id
+                        ORDER BY cr.cluster_id
+                        LIMIT 1
+                    ) AS cluster_id
+                FROM public.reports r
+                LEFT JOIN LATERAL (
+                    SELECT reportability
+                    FROM public.ai_analyses
+                    WHERE report_id = r.id
+                    ORDER BY created_at DESC
+                    LIMIT 1
+                ) aa ON true
+                WHERE r.user_id = $1
+                ORDER BY r.created_at DESC
+                LIMIT 100
+                """,
+                user_id,
+            )
+            history_rows = await conn.fetch(
+                """
+                SELECT
+                    ca.project_id,
+                    cp.title AS project_title,
+                    np.name AS ngo_name,
+                    cp.project_status,
+                    ca.status AS application_status,
+                    ca.participation_type,
+                    ca.role_name,
+                    cp.scheduled_start,
+                    cp.scheduled_end,
+                    car.id AS attendance_id,
+                    COALESCE(car.verified_hours, 0.0) AS verified_hours,
+                    COALESCE(car.training_completed, false) AS training_completed,
+                    car.training_code,
+                    COALESCE(car.certificate_issued, false) AS certificate_issued,
+                    car.compensation_status,
+                    COALESCE(car.payout_amount_inr, 0.0) AS payout_amount_inr
+                FROM public.cleanup_applications ca
+                JOIN public.cleanup_projects cp ON cp.id = ca.project_id
+                JOIN public.ngo_partners np ON np.id = cp.ngo_id
+                LEFT JOIN public.cleanup_attendance_records car ON car.application_id = ca.id
+                WHERE ca.user_id = $1
+                ORDER BY cp.scheduled_start DESC
+                LIMIT 100
+                """,
+                user_id,
+            )
+            earned_badge_rows = await conn.fetch(
+                """
+                SELECT badge_code, earned_at
+                FROM public.user_badges
+                WHERE user_id = $1 AND revoked_at IS NULL
+                """,
+                user_id,
+            )
+            restriction_row = await conn.fetchrow(
+                """
+                SELECT
+                    ar.id,
+                    ar.violation_number,
+                    ar.reason,
+                    ar.restricted_from,
+                    ar.restricted_until,
+                    ar.manual_review_required,
+                    ar.status,
+                    ar.overturned_at,
+                    (
+                        SELECT ra.status
+                        FROM public.restriction_appeals ra
+                        WHERE ra.restriction_id = ar.id
+                        ORDER BY ra.created_at DESC
+                        LIMIT 1
+                    ) AS appeal_status
+                FROM public.account_restrictions ar
+                WHERE ar.user_id = $1
+                  AND ar.status = 'active'
+                  AND ar.overturned_at IS NULL
+                ORDER BY ar.restricted_until DESC
+                LIMIT 1
+                """,
+                user_id,
+            )
+
+        reports_list = [dict(r) for r in report_rows]
+        history_list = [dict(h) for h in history_rows]
+        earned_at_map = {r["badge_code"]: r["earned_at"] for r in earned_badge_rows}
+
+        evaluation = evaluate_user_badges(
+            reports_list,
+            [h for h in history_list if h.get("attendance_id") is not None],
+        )
+        badges = [
+            {
+                **item,
+                "earned_at": earned_at_map.get(item["code"]) if item["earned"] else None,
+            }
+            for item in evaluation.badge_items_with_progress
+        ]
+        total_hours = sum(float(h.get("verified_hours") or 0.0) for h in history_list)
+
+        my_reports = [
+            {
+                "id": r["id"],
+                "category": r.get("category"),
+                "status": r["status"],
+                "reportability": r.get("reportability"),
+                "public_location": {
+                    "latitude": float(r["public_lat"]),
+                    "longitude": float(r["public_lng"]),
+                },
+                "observed_at": r["observed_at"],
+                "created_at": r["created_at"],
+                "cluster_id": r.get("cluster_id"),
+            }
+            for r in reports_list
+        ]
+        ngo_history = [
+            {
+                "project_id": h["project_id"],
+                "project_title": h["project_title"],
+                "ngo_name": h["ngo_name"],
+                "project_status": h["project_status"],
+                "application_status": h["application_status"],
+                "participation_type": h["participation_type"],
+                "role_name": h["role_name"],
+                "verified_hours": float(h["verified_hours"]),
+                "training_completed": bool(h["training_completed"]),
+                "training_code": h.get("training_code"),
+                "certificate_issued": bool(h["certificate_issued"]),
+                "compensation_status": h.get("compensation_status"),
+                "payout_amount_inr": float(h["payout_amount_inr"]),
+                "scheduled_start": h["scheduled_start"],
+                "scheduled_end": h["scheduled_end"],
+            }
+            for h in history_list
+        ]
+
+        active_restriction: dict[str, Any] | None = None
+        if restriction_row is not None and is_restriction_active(dict(restriction_row), now):
+            active_restriction = {
+                "id": restriction_row["id"],
+                "violation_number": restriction_row["violation_number"],
+                "reason": restriction_row["reason"],
+                "restricted_from": restriction_row["restricted_from"],
+                "restricted_until": restriction_row["restricted_until"],
+                "manual_review_required": bool(restriction_row["manual_review_required"]),
+                "status": restriction_row["status"],
+                "appeal_status": restriction_row["appeal_status"],
+            }
+
+        return {
+            "profile": dict(profile_row),
+            "stats": {
+                "verified_reports_count": evaluation.verified_reports_count,
+                "completed_cleanups_count": evaluation.completed_cleanups_count,
+                "total_verified_hours": total_hours,
+                "earned_badges_count": len(evaluation.earned_codes),
+            },
+            "badges": badges,
+            "my_reports": my_reports,
+            "ngo_history": ngo_history,
+            "active_restriction": active_restriction,
+        }
+
+    async def update_profile_avatar(
+        self,
+        *,
+        user_id: UUID,
+        avatar_storage_path: str | None,
+    ) -> dict[str, Any]:
+        """Set or clear profiles.avatar_storage_path and return previous path."""
+        async with self._pool.acquire(timeout=5) as conn:
+            async with conn.transaction():
+                existing = await conn.fetchrow(
+                    """
+                    SELECT user_id, avatar_storage_path
+                    FROM public.profiles
+                    WHERE user_id = $1
+                    FOR UPDATE
+                    """,
+                    user_id,
+                )
+                if existing is None:
+                    raise AppError(
+                        code="RESOURCE_NOT_FOUND",
+                        message="Profile not found.",
+                        status_code=404,
+                    )
+                previous_path = existing["avatar_storage_path"]
+                await conn.execute(
+                    """
+                    UPDATE public.profiles
+                    SET avatar_storage_path = $2
+                    WHERE user_id = $1
+                    """,
+                    user_id,
+                    avatar_storage_path,
+                )
+        return {"previous_avatar_storage_path": previous_path}
+
+    async def get_deletion_audit(self, *, user_id: UUID) -> dict[str, Any] | None:
+        """Fetch existing account deletion audit record for idempotent retries."""
+        query = """
+            SELECT user_id, anonymized_username, auth_deleted, avatar_deleted, deleted_at
+            FROM public.account_deletion_audit
+            WHERE user_id = $1
+        """
+        async with self._pool.acquire(timeout=5) as conn:
+            row = await conn.fetchrow(query, user_id)
+        return dict(row) if row is not None else None
+
+    async def finalize_account_deletion(
+        self,
+        *,
+        user_id: UUID,
+        avatar_deleted: bool,
+    ) -> dict[str, Any]:
+        """Cancel upcoming cleanups, clear personal notifications, anonymize profile, and audit."""
+        anonymized_username = f"deleted_user_{str(user_id).replace('-', '')[:12]}"
+        async with self._pool.acquire(timeout=5) as conn:
+            async with conn.transaction():
+                await conn.execute(
+                    """
+                    UPDATE public.cleanup_applications ca
+                    SET status = 'cancelled',
+                        cancelled_at = COALESCE(ca.cancelled_at, now())
+                    FROM public.cleanup_projects cp
+                    WHERE ca.project_id = cp.id
+                      AND ca.user_id = $1
+                      AND ca.status IN ('applied', 'accepted', 'confirmed', 'selected')
+                      AND cp.project_status NOT IN ('completed', 'cancelled')
+                    """,
+                    user_id,
+                )
+                await conn.execute(
+                    "DELETE FROM public.notifications WHERE user_id = $1",
+                    user_id,
+                )
+                await conn.execute(
+                    "DELETE FROM public.user_alert_preferences WHERE user_id = $1",
+                    user_id,
+                )
+                await conn.execute(
+                    """
+                    INSERT INTO public.profiles (
+                        user_id, username, display_name, avatar_storage_path, is_deleted, deleted_at
+                    )
+                    VALUES ($1, $2, 'Deleted User', NULL, true, now())
+                    ON CONFLICT (user_id) DO UPDATE
+                    SET username = EXCLUDED.username,
+                        display_name = 'Deleted User',
+                        avatar_storage_path = NULL,
+                        is_deleted = true,
+                        deleted_at = COALESCE(public.profiles.deleted_at, now())
+                    """,
+                    user_id,
+                    anonymized_username,
+                )
+                audit_row = await conn.fetchrow(
+                    """
+                    INSERT INTO public.account_deletion_audit (
+                        user_id, anonymized_username, auth_deleted, avatar_deleted
+                    )
+                    VALUES ($1, $2, true, $3)
+                    ON CONFLICT (user_id) DO UPDATE
+                    SET auth_deleted = true,
+                        avatar_deleted = public.account_deletion_audit.avatar_deleted OR EXCLUDED.avatar_deleted
+                    RETURNING user_id, anonymized_username, auth_deleted, avatar_deleted, deleted_at
+                    """,
+                    user_id,
+                    anonymized_username,
+                    avatar_deleted,
+                )
+        return dict(audit_row)

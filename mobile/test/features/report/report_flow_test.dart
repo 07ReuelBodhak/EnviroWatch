@@ -93,6 +93,7 @@ class _FakeApiClient extends ApiClient {
 
   int analyzeCalls = 0;
   int submitCalls = 0;
+  bool? lastRequestHumanReview;
   Future<AnalyzeReportResponse> Function()? onAnalyze;
   Future<SubmitReportResponse> Function(String category, String? notes)?
   onSubmit;
@@ -138,12 +139,14 @@ class _FakeApiClient extends ApiClient {
     required double longitude,
     required String locationSource,
     required DateTime observedAtUtc,
+    bool requestHumanReview = false,
   }) async {
     submitCalls++;
+    lastRequestHumanReview = requestHumanReview;
     if (onSubmit != null) return onSubmit!(category, userDescription);
     return SubmitReportResponse(
       id: reportId,
-      status: 'submitted',
+      status: requestHumanReview ? 'pending_human_review' : 'submitted',
       category: category,
       observedAt: observedAtUtc.toIso8601String(),
       createdAt: DateTime.now().toUtc().toIso8601String(),
@@ -556,5 +559,186 @@ void main() {
       expect(find.text('Android App Required'), findsOneWidget);
       expect(find.byKey(const Key('capture_hazard_photo_button')), findsNothing);
     });
+
+    testWidgets(
+      'V2 not_reportable shows explanation card, disables normal submit, and supports requestHumanReview dispute',
+      (tester) async {
+        final store = _InMemoryDraftsStore();
+        final media = _FakeMediaService();
+        media.existingPaths.add('/app/drafts/minor.jpg');
+        final api = _FakeApiClient();
+
+        const analysis = ReportAnalysis(
+          schemaVersion: '2',
+          classificationStatus: 'classified',
+          reportability: 'not_reportable',
+          hazardCertainty: 'standard_observable',
+          aiConfidence: 'high',
+          environmentalSeverity: 'insignificant',
+          requiresHumanReview: false,
+          screeningExplanation: 'Single discarded wrapper on pavement.',
+          observations: [
+            ReportObservation(
+              category: 'garbage_accumulation',
+              description: 'One small wrapper on sidewalk.',
+              visualEvidence: ['single wrapper'],
+              uncertainty: 'None.',
+            ),
+          ],
+          limitations: ['Visual inspection only.'],
+        );
+
+        await store.upsertDraft(
+          LocalDraft(
+            localId: 'draft-minor',
+            idempotencyKey: 'idem-minor',
+            localImagePath: '/app/drafts/minor.jpg',
+            serverReportId: 'rep-minor',
+            analysisJson: jsonEncode(analysis.toJson()),
+            category: 'garbage_accumulation',
+            latitude: 18.5074,
+            longitude: 73.8077,
+            locationSource: 'gps',
+            observedAtUtc: '2026-12-06T08:00:00Z',
+            status: DraftStatus.awaitingUserReview,
+            updatedAtUtc: '2026-12-06T08:01:00Z',
+          ),
+        );
+
+        final controller = ReportController(
+          apiClient: api,
+          store: store,
+          mediaService: media,
+          locationService: _FakeLocationService(null),
+          isSupportedPlatform: true,
+        );
+        await controller.initialize();
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light(),
+            home: Scaffold(
+              body: ReportTabScreen(
+                controller: controller,
+                imageBuilder: (_, _) => const ColoredBox(color: Colors.grey),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.byKey(const Key('resume_review_draft-minor')));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('not_reportable_card')), findsOneWidget);
+        expect(
+          find.text('Not Eligible for Priority Incident Report'),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Single discarded wrapper on pavement.'),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('submit_report_button')), findsNothing);
+        expect(find.text('AI Confidence: High'), findsOneWidget);
+        expect(find.text('Severity: Insignificant'), findsOneWidget);
+
+        await tester.ensureVisible(
+          find.byKey(const Key('request_human_review_button')),
+        );
+        await tester.tap(find.byKey(const Key('request_human_review_button')));
+        await tester.pumpAndSettle();
+
+        expect(api.submitCalls, 1);
+        expect(api.lastRequestHumanReview, isTrue);
+        final updated = await store.getDraft('draft-minor');
+        expect(updated?.status, DraftStatus.pendingHumanReview);
+        expect(find.text('Pending Human Review'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'V2 visually_suspected_hazardous separates confidence vs severity and requires human review',
+      (tester) async {
+        final store = _InMemoryDraftsStore();
+        final media = _FakeMediaService();
+        media.existingPaths.add('/app/drafts/haz.jpg');
+        final api = _FakeApiClient();
+
+        const analysis = ReportAnalysis(
+          schemaVersion: '2',
+          classificationStatus: 'uncertain',
+          reportability: 'uncertain',
+          hazardCertainty: 'visually_suspected_hazardous',
+          aiConfidence: 'low',
+          environmentalSeverity: 'high',
+          requiresHumanReview: true,
+          screeningExplanation:
+              'Possible chemical container leakage requires human review.',
+          observations: [
+            ReportObservation(
+              category: 'open_sewage',
+              description: 'Dark residue leaking near drain.',
+              visualEvidence: ['dark residue'],
+              uncertainty: 'Cannot confirm chemical composition.',
+            ),
+          ],
+          limitations: ['Visual inspection only.'],
+        );
+
+        await store.upsertDraft(
+          LocalDraft(
+            localId: 'draft-haz',
+            idempotencyKey: 'idem-haz',
+            localImagePath: '/app/drafts/haz.jpg',
+            serverReportId: 'rep-haz',
+            analysisJson: jsonEncode(analysis.toJson()),
+            category: 'open_sewage',
+            latitude: 18.5074,
+            longitude: 73.8077,
+            locationSource: 'gps',
+            observedAtUtc: '2026-12-06T08:00:00Z',
+            status: DraftStatus.awaitingUserReview,
+            updatedAtUtc: '2026-12-06T08:01:00Z',
+          ),
+        );
+
+        final controller = ReportController(
+          apiClient: api,
+          store: store,
+          mediaService: media,
+          locationService: _FakeLocationService(null),
+          isSupportedPlatform: true,
+        );
+        await controller.initialize();
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light(),
+            home: Scaffold(
+              body: ReportTabScreen(
+                controller: controller,
+                imageBuilder: (_, _) => const ColoredBox(color: Colors.grey),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.byKey(const Key('resume_review_draft-haz')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('AI Confidence: Low'), findsOneWidget);
+        expect(find.text('Severity: High'), findsOneWidget);
+        expect(
+          find.text('Suspected Hazardous — Human Review Required'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Confirmed Toxic'), findsNothing);
+        expect(
+          find.byKey(const Key('human_review_required_banner')),
+          findsOneWidget,
+        );
+        expect(find.text('Submit for Human Review'), findsOneWidget);
+      },
+    );
   });
 }

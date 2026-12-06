@@ -16,7 +16,7 @@ All non-2xx responses return:
   }
 }
 ```
-Allowed codes: `AUTH_REQUIRED` (401), `FORBIDDEN` (403), `RESOURCE_NOT_FOUND` (404), `REPORT_CONFLICT` (409), `DUPLICATE_REPORT` (409), `IMAGE_REUSE_SUSPECTED` (409), `POSSIBLE_DUPLICATE` (409), `IMAGE_TOO_LARGE` (413), `IMAGE_TYPE_UNSUPPORTED` (415), `VALIDATION_ERROR` (422), `LOCATION_UNAVAILABLE` (422), `RATE_LIMITED` (429), `AI_QUOTA_EXHAUSTED` (429), `AI_PROVIDER_UNAVAILABLE` (503), `AI_OUTPUT_INVALID` (502), `INTERNAL_ERROR` (500).
+Allowed codes: `AUTH_REQUIRED` (401), `FORBIDDEN` (403), `ACCOUNT_RESTRICTED` (403), `RESOURCE_NOT_FOUND` (404), `REPORT_CONFLICT` (409), `DUPLICATE_REPORT` (409), `IMAGE_REUSE_SUSPECTED` (409), `POSSIBLE_DUPLICATE` (409), `IMAGE_TOO_LARGE` (413), `IMAGE_TYPE_UNSUPPORTED` (415), `VALIDATION_ERROR` (422), `LOCATION_UNAVAILABLE` (422), `RATE_LIMITED` (429), `AI_QUOTA_EXHAUSTED` (429), `AI_PROVIDER_UNAVAILABLE` (503), `AI_OUTPUT_INVALID` (502), `INTERNAL_ERROR` (500).
 
 ## 2. Endpoints (`/api/v1`)
 
@@ -36,6 +36,24 @@ Allowed codes: `AUTH_REQUIRED` (401), `FORBIDDEN` (403), `RESOURCE_NOT_FOUND` (4
 | `PATCH` | `/alerts/{alert_id}/read` | Mark an in-app alert as `read` | Required (Owner) |
 | `GET` | `/alerts/preferences` | Retrieve current user's opt-in alert preferences (or defaults if unset) | Required |
 | `PATCH` | `/alerts/preferences` | Update opt-in `alerts_enabled`, `home_location_approx`, `radius_m`, `categories` | Required |
+| `POST` | `/reports/{report_id}/verify` | NGO/reviewer human verification (`verified` / `rejected` / `needs_more_info`) | Required (NGO/Reviewer) |
+| `GET` | `/cleanups` | List public-safe NGO cleanup opportunities & remediation status | Required |
+| `GET` | `/cleanups/{project_id}` | Retrieve cleanup opportunity details, safety/role terms & funding status | Required |
+| `POST` | `/cleanups` | Approved NGO proposes cleanup project for a verified cluster | Required (Approved NGO) |
+| `POST` | `/cleanups/{project_id}/approve-funding` | Independent reviewer/admin approves project budget (`approved_by != created_by`) | Required (Reviewer/Admin) |
+| `POST` | `/cleanups/{project_id}/apply` | Citizen registers (`paid` or `volunteer_unpaid`; original reporter blocked from `paid`) | Required |
+| `PATCH` | `/cleanups/{project_id}/applications/{app_id}` | NGO coordinator selects/confirms participants | Required (NGO Coordinator) |
+| `POST` | `/cleanups/{project_id}/attendance` | NGO supervisor records verified attendance & role-based compensation status | Required (NGO Supervisor) |
+| `POST` | `/cleanups/{project_id}/complete` | Record waste handover, completion evidence & trigger reassessment-needed state | Required (NGO Supervisor) |
+| `GET` | `/profile/dashboard` | Retrieve full user dashboard (stats, badges, My Reports, NGO history, active restriction) | Required |
+| `POST` | `/profile/avatar` | Upload/replace square-cropped profile avatar (`avatars/{user_id}/...`, gallery allowed here only) | Required |
+| `DELETE` | `/profile/avatar` | Remove user's profile avatar from storage and profile | Required |
+| `POST` | `/profile/delete` | Reauthenticate, cancel upcoming cleanups, anonymize tombstones & delete auth account | Required |
+| `POST` | `/cleanups/{project_id}/cancel` | Cancel user's cleanup application before `cancellation_deadline` without penalty | Required |
+| `POST` | `/cleanups/{project_id}/no-show` | NGO supervisor submits no-show allegation (does not auto-restrict) | Required (NGO Supervisor) |
+| `POST` | `/moderation/no-shows/{allegation_id}/decide` | Independent reviewer/admin confirms or rejects no-show (30d/60d/90d policy) | Required (Reviewer/Admin) |
+| `POST` | `/restrictions/{restriction_id}/appeal` | Restricted user submits appeal against active restriction | Required (Owner) |
+| `POST` | `/moderation/appeals/{appeal_id}/decide` | Independent reviewer/admin approves (overturns restriction) or rejects appeal | Required (Reviewer/Admin) |
 
 ## 3. Key Request & Response Contracts
 

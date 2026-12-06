@@ -56,4 +56,4 @@ Status: **APPROVED FOR `TASK-006`+** (2026-12-06) — Reconciled from Stitch bas
 - **Cards:** Radius `16dp`, `1dp` `border-subtle`, zero drop shadow.
 - **Segmented Controls:** Height `44dp`, container radius `12dp`, active segment radius `8dp`.
 - **Badges:** Radius `8dp`, `16dp` icon + text.
-- **Navigation Bar:** 4 destinations (`Map`, `Report`, `Alerts`, `Profile`), no `Rewards` tab (`D-008`).
+- **Navigation Bar:** 5 destinations (`Map`, `Report`, `Cleanups`, `Alerts`, `Profile`), no `Rewards` tab (`D-008`, `D-014`).

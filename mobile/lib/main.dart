@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/config/app_config.dart';
+import 'core/demo/demo_mode_service.dart';
 import 'core/network/api_client.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
@@ -10,8 +11,10 @@ import 'core/theme/app_tokens.dart';
 import 'features/alerts/alerts_controller.dart';
 import 'features/auth/auth_controller.dart';
 import 'features/auth/auth_repository.dart';
+import 'features/cleanups/cleanups_controller.dart';
 import 'features/map/map_controller.dart';
 import 'features/profile/profile_controller.dart';
+import 'features/profile/profile_dashboard_controller.dart';
 import 'features/report/local_drafts_repository.dart';
 import 'features/report/location_service.dart';
 import 'features/report/report_controller.dart';
@@ -26,22 +29,36 @@ Future<void> main() async {
     return;
   }
 
-  await Supabase.initialize(
-    url: config.supabaseUrl,
-    publishableKey: config.supabasePublishableKey,
-  );
-
-  final authRepository = SupabaseAuthRepository(Supabase.instance.client);
-  final apiClient = ApiClient(
-    baseUrl: config.apiBaseUrl,
-    getAccessToken: () async => authRepository.accessToken,
-    refreshSession: authRepository.refreshSession,
-  );
+  late final AuthRepository authRepository;
+  late final ApiClient apiClient;
+  if (config.demoMode) {
+    final demoAuth = DemoAuthRepository(
+      initialUserIndex: config.demoUserIndex,
+    );
+    authRepository = demoAuth;
+    apiClient = DemoApiClient(authRepo: demoAuth);
+  } else {
+    await Supabase.initialize(
+      url: config.supabaseUrl,
+      publishableKey: config.supabasePublishableKey,
+    );
+    final supaAuth = SupabaseAuthRepository(Supabase.instance.client);
+    authRepository = supaAuth;
+    apiClient = ApiClient(
+      baseUrl: config.apiBaseUrl,
+      getAccessToken: () async => supaAuth.accessToken,
+      refreshSession: supaAuth.refreshSession,
+    );
+  }
   final authController = AuthController(
     authRepository: authRepository,
     apiClient: apiClient,
   );
   final profileController = ProfileController(
+    apiClient: apiClient,
+    authController: authController,
+  );
+  final dashboardController = ProfileDashboardController(
     apiClient: apiClient,
     authController: authController,
   );
@@ -67,6 +84,7 @@ Future<void> main() async {
     apiClient: apiClient,
     locationService: locationService,
   );
+  final cleanupsController = CleanupsController(apiClient: apiClient);
   final alertsController = AlertsController(
     apiClient: apiClient,
     locationService: locationService,
@@ -83,8 +101,10 @@ Future<void> main() async {
   final router = createAppRouter(
     authController: authController,
     profileController: profileController,
+    dashboardController: dashboardController,
     reportController: reportController,
     mapController: mapController,
+    cleanupsController: cleanupsController,
     alertsController: alertsController,
     mapTileUrlTemplate: config.mapTileUrlTemplate,
   );

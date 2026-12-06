@@ -120,7 +120,7 @@ void main() {
         maxLat: 19.2,
         maxLng: 73.0,
       );
-      await Future<void>.delayed(const Duration(milliseconds: 550));
+      await Future<void>.delayed(const Duration(milliseconds: 900));
       expect(callCount, 1);
 
       // Trigger a second viewport change while first is still in flight.
@@ -130,7 +130,7 @@ void main() {
         maxLat: 19.3,
         maxLng: 73.05,
       );
-      await Future<void>.delayed(const Duration(milliseconds: 550));
+      await Future<void>.delayed(const Duration(milliseconds: 900));
       expect(callCount, 2);
 
       // Complete second request first with newer data.

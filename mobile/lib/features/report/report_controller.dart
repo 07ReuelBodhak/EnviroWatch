@@ -279,6 +279,7 @@ class ReportController extends ChangeNotifier {
     required String localId,
     required String category,
     String? userDescription,
+    bool requestHumanReview = false,
   }) async {
     final draft = await _store.getDraft(localId);
     if (draft == null ||
@@ -294,7 +295,7 @@ class ReportController extends ChangeNotifier {
     _clearErrorsSilently();
     _setBusy(true);
     try {
-      await _apiClient.submitReport(
+      final response = await _apiClient.submitReport(
         reportId: draft.serverReportId!,
         idempotencyKey: draft.idempotencyKey,
         category: category,
@@ -303,13 +304,19 @@ class ReportController extends ChangeNotifier {
         longitude: draft.longitude!,
         locationSource: draft.locationSource ?? 'gps',
         observedAtUtc: DateTime.parse(draft.observedAtUtc).toUtc(),
+        requestHumanReview: requestHumanReview,
       );
 
+      final nextStatus = switch (response.status) {
+        DraftStatus.notReportable => DraftStatus.notReportable,
+        DraftStatus.pendingHumanReview => DraftStatus.pendingHumanReview,
+        _ => DraftStatus.submitted,
+      };
       final now = DateTime.now().toUtc().toIso8601String();
       final submitted = draft.copyWith(
         category: category,
         userDescription: userDescription,
-        status: DraftStatus.submitted,
+        status: nextStatus,
         clearError: true,
         updatedAtUtc: now,
       );

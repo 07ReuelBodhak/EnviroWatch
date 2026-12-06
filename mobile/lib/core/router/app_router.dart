@@ -4,8 +4,10 @@ import 'package:go_router/go_router.dart';
 import '../../features/alerts/alerts_controller.dart';
 import '../../features/auth/auth_controller.dart';
 import '../../features/auth/auth_screen.dart';
+import '../../features/cleanups/cleanups_controller.dart';
 import '../../features/map/map_controller.dart';
 import '../../features/profile/profile_controller.dart';
+import '../../features/profile/profile_dashboard_controller.dart';
 import '../../features/profile/profile_setup_screen.dart';
 import '../../features/report/report_controller.dart';
 import '../../features/shell/home_shell_screen.dart';
@@ -24,8 +26,10 @@ abstract final class AppRoutes {
 GoRouter createAppRouter({
   required AuthController authController,
   required ProfileController profileController,
+  ProfileDashboardController? dashboardController,
   ReportController? reportController,
   MapController? mapController,
+  CleanupsController? cleanupsController,
   AlertsController? alertsController,
   String mapTileUrlTemplate = AppConfig.defaultMapTileUrlTemplate,
 }) {
@@ -84,8 +88,10 @@ GoRouter createAppRouter({
         builder: (context, state) => HomeShellScreen(
           authController: authController,
           profileController: profileController,
+          dashboardController: dashboardController,
           reportController: reportController,
           mapController: mapController,
+          cleanupsController: cleanupsController,
           alertsController: alertsController,
           mapTileUrlTemplate: mapTileUrlTemplate,
         ),

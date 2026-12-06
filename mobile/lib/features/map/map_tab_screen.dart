@@ -98,7 +98,18 @@ class _MapTabScreenState extends State<MapTabScreen> {
   void _zoomIn() {
     if (!_mapReady) return;
     final camera = _mapController.camera;
-    final nextZoom = (camera.zoom + 3.0).clamp(4.0, 18.0);
+    final stepped = (camera.zoom + 2.0).clamp(3.0, 18.0);
+    final nextZoom = widget.controller.requiresZoomIn && stepped < 7.5
+        ? 7.5
+        : stepped;
+    _mapController.move(camera.center, nextZoom);
+    _syncViewportBounds();
+  }
+
+  void _zoomOut() {
+    if (!_mapReady) return;
+    final camera = _mapController.camera;
+    final nextZoom = (camera.zoom - 1.5).clamp(3.0, 18.0);
     _mapController.move(camera.center, nextZoom);
     _syncViewportBounds();
   }
@@ -154,7 +165,27 @@ class _MapTabScreenState extends State<MapTabScreen> {
                         urlTemplate: widget.tileUrlTemplate,
                         userAgentPackageName: 'com.envirowatch.envirowatch',
                         tileProvider: widget.tileProvider,
+                        errorTileCallback: (_, _, _) => ctrl.reportTileError(),
                       ),
+                      if (ctrl.userLocation != null &&
+                          (ctrl.userLocationAccuracyM ?? 0) > 0)
+                        fm.CircleLayer(
+                          circles: [
+                            fm.CircleMarker(
+                              point: ctrl.userLocation!,
+                              radius: ctrl.userLocationAccuracyM!.clamp(
+                                15.0,
+                                500.0,
+                              ),
+                              useRadiusInMeter: true,
+                              color: colors.infoFill.withValues(alpha: 0.45),
+                              borderColor: colors.infoText.withValues(
+                                alpha: 0.65,
+                              ),
+                              borderStrokeWidth: 1.5,
+                            ),
+                          ],
+                        ),
                       if (ctrl.hotspots.isNotEmpty)
                         fm.CircleLayer(
                           circles: ctrl.hotspots
@@ -164,7 +195,14 @@ class _MapTabScreenState extends State<MapTabScreen> {
                       if (ctrl.reports.isNotEmpty)
                         fm.MarkerLayer(
                           markers: ctrl.reports
-                              .map((r) => _buildReportMarker(context, r, colors))
+                              .map(
+                                (r) => _buildReportMarker(
+                                  context,
+                                  ctrl,
+                                  r,
+                                  colors,
+                                ),
+                              )
                               .toList(growable: false),
                         ),
                       if (ctrl.hotspots.isNotEmpty)
@@ -180,6 +218,15 @@ class _MapTabScreenState extends State<MapTabScreen> {
                                 ),
                               )
                               .toList(growable: false),
+                        ),
+                      if (ctrl.userLocation != null)
+                        fm.MarkerLayer(
+                          markers: [
+                            _buildUserLocationMarker(
+                              ctrl.userLocation!,
+                              colors,
+                            ),
+                          ],
                         ),
                       const SizedBox.shrink(),
                     ],
@@ -245,23 +292,82 @@ class _MapTabScreenState extends State<MapTabScreen> {
                         ),
                       ),
                     ),
+                  if (ctrl.tileErrorMessage != null)
+                    Positioned(
+                      bottom: 84,
+                      left: AppSpacing.md,
+                      right: 72,
+                      child: _MapStatusBanner(
+                        key: const Key('map_tile_error_banner'),
+                        icon: Icons.layers_clear_outlined,
+                        message: ctrl.tileErrorMessage!,
+                        actionLabel: 'Dismiss',
+                        onAction: ctrl.clearTileError,
+                        fillColor: colors.moderateFill,
+                        textColor: colors.moderateText,
+                        borderColor: colors.moderateText.withValues(alpha: 0.4),
+                      ),
+                    ),
+                  Positioned(
+                    left: AppSpacing.sm,
+                    bottom: AppSpacing.sm,
+                    child: _RiskLegendCard(
+                      colors: colors,
+                      textTheme: textTheme,
+                    ),
+                  ),
                   Positioned(
                     right: AppSpacing.md,
                     bottom: 44,
-                    child: FloatingActionButton.small(
-                      key: const Key('map_my_location_button'),
-                      heroTag: 'map_my_location_fab',
-                      tooltip: 'Center on my location',
-                      backgroundColor: colors.surfaceCard,
-                      foregroundColor: colors.primaryAccent,
-                      onPressed: ctrl.isLocating ? null : _centerOnUser,
-                      child: ctrl.isLocating
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.my_location),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        FloatingActionButton.small(
+                          key: const Key('map_zoom_in_button'),
+                          heroTag: 'map_zoom_in_fab',
+                          tooltip: 'Zoom in',
+                          backgroundColor: colors.surfaceCard,
+                          foregroundColor: colors.onSurface,
+                          onPressed: _zoomIn,
+                          child: const Icon(Icons.add),
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        FloatingActionButton.small(
+                          key: const Key('map_zoom_out_button'),
+                          heroTag: 'map_zoom_out_fab',
+                          tooltip: 'Zoom out',
+                          backgroundColor: colors.surfaceCard,
+                          foregroundColor: colors.onSurface,
+                          onPressed: _zoomOut,
+                          child: const Icon(Icons.remove),
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        FloatingActionButton.small(
+                          key: const Key('map_my_location_button'),
+                          heroTag: 'map_my_location_fab',
+                          tooltip: ctrl.locationUnavailable
+                              ? 'Location unavailable — tap to retry'
+                              : 'Center on my location',
+                          backgroundColor: colors.surfaceCard,
+                          foregroundColor: ctrl.userLocation != null
+                              ? colors.infoText
+                              : colors.primaryAccent,
+                          onPressed: ctrl.isLocating ? null : _centerOnUser,
+                          child: ctrl.isLocating
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : Icon(
+                                  ctrl.locationUnavailable
+                                      ? Icons.location_searching
+                                      : Icons.my_location,
+                                ),
+                        ),
+                      ],
                     ),
                   ),
                   Positioned(
@@ -365,8 +471,32 @@ class _MapTabScreenState extends State<MapTabScreen> {
     );
   }
 
+  fm.Marker _buildUserLocationMarker(LatLng point, AppColors colors) {
+    return fm.Marker(
+      point: point,
+      width: 24,
+      height: 24,
+      child: Container(
+        key: const Key('map_user_location_marker'),
+        decoration: BoxDecoration(
+          color: colors.infoText,
+          shape: BoxShape.circle,
+          border: Border.all(color: colors.surfaceCard, width: 3),
+          boxShadow: [
+            BoxShadow(
+              color: colors.infoText.withValues(alpha: 0.35),
+              blurRadius: 8,
+              spreadRadius: 2,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   fm.Marker _buildReportMarker(
     BuildContext context,
+    MapController ctrl,
     MapReportFeature report,
     AppColors colors,
   ) {
@@ -380,7 +510,11 @@ class _MapTabScreenState extends State<MapTabScreen> {
       height: 28,
       child: GestureDetector(
         key: Key('report_marker_${report.id}'),
-        onTap: () => showReportSummarySheet(context: context, report: report),
+        onTap: () => showReportSummarySheet(
+          context: context,
+          controller: ctrl,
+          report: report,
+        ),
         child: Container(
           decoration: BoxDecoration(
             color: colors.surfaceCard,
@@ -523,6 +657,75 @@ class _MapStatusBanner extends StatelessWidget {
           TextButton(
             onPressed: onAction,
             child: Text(actionLabel, style: TextStyle(color: textColor)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RiskLegendCard extends StatelessWidget {
+  const _RiskLegendCard({required this.colors, required this.textTheme});
+
+  final AppColors colors;
+  final TextTheme textTheme;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const Key('map_risk_legend'),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm,
+        vertical: AppSpacing.xs,
+      ),
+      decoration: BoxDecoration(
+        color: colors.surfaceCard.withValues(alpha: 0.94),
+        borderRadius: BorderRadius.circular(AppRadii.badge),
+        border: Border.all(color: colors.borderSubtle),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: 2,
+            children: [
+              for (final priority in RiskPriority.values)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        color: priority.fillColor(colors),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: priority.textColor(colors),
+                          width: 1.5,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      priority.label.replaceAll(' Risk', ''),
+                      style: textTheme.labelSmall?.copyWith(
+                        color: colors.onSurface,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          Text(
+            'Unmarked areas have no verified reports',
+            style: textTheme.labelSmall?.copyWith(
+              color: colors.onSurfaceMuted,
+              fontSize: 10,
+            ),
           ),
         ],
       ),

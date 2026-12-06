@@ -5,7 +5,7 @@ from fastapi import Request
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.services.report_repository import ReportRepository
-from app.services.storage_service import SupabaseStorageService
+from app.services.storage_service import AuthAdminService, SupabaseStorageService
 
 
 def get_app_settings(request: Request) -> Settings:
@@ -29,6 +29,14 @@ def get_storage_service(request: Request) -> SupabaseStorageService:
     if override is not None:
         return override
     return SupabaseStorageService(get_app_settings(request))
+
+
+def get_auth_admin_service(request: Request) -> AuthAdminService:
+    """Resolve AuthAdminService from app.state override or settings."""
+    override = getattr(request.app.state, "auth_admin_service", None)
+    if override is not None:
+        return override
+    return AuthAdminService(get_app_settings(request))
 
 
 def validate_bbox(

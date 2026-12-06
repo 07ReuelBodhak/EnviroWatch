@@ -42,6 +42,9 @@ class FakeMapAlertRepo:
                 "evidence_json": {"categories": ["stagnant_water"]},
                 "public_lat": 19.08,
                 "public_lng": 72.88,
+                "remediation_status": "cleanup_proposed",
+                "requires_reassessment": True,
+                "active_cleanup_project_id": uuid4(),
             }
         ]
         reports = [
@@ -75,6 +78,9 @@ class FakeMapAlertRepo:
             "rationale": "Assigned moderate environmental risk priority.",
             "limitations": ["Community-reported visual observations only; not a medical diagnosis."],
             "report_ids": [uuid4(), uuid4(), uuid4()],
+            "remediation_status": "cleanup_proposed",
+            "requires_reassessment": True,
+            "active_cleanup_project_id": uuid4(),
         }
 
     async def list_user_alerts(self, *, user_id: UUID, limit: int = 50) -> list[dict[str, Any]]:
@@ -162,6 +168,10 @@ def test_map_features_bounds_and_hotspot_detail() -> None:
     assert len(data) == 2
     assert {item["feature_type"] for item in data} == {"hotspot", "report"}
     assert all("location_exact" not in item for item in data)
+    hotspot_item = next(item for item in data if item["feature_type"] == "hotspot")
+    assert hotspot_item["remediation_status"] == "cleanup_proposed"
+    assert hotspot_item["requires_reassessment"] is True
+    assert hotspot_item["active_cleanup_project_id"] is not None
 
     hs_res = client.get(
         f"/api/v1/hotspots/{hotspot_id}",
@@ -170,6 +180,9 @@ def test_map_features_bounds_and_hotspot_detail() -> None:
     assert hs_res.status_code == 200
     assert hs_res.json()["priority"] == "moderate"
     assert len(hs_res.json()["report_ids"]) == 3
+    assert hs_res.json()["remediation_status"] == "cleanup_proposed"
+    assert hs_res.json()["requires_reassessment"] is True
+    assert hs_res.json()["active_cleanup_project_id"] is not None
 
     missing_hs = client.get(
         f"/api/v1/hotspots/{uuid4()}",

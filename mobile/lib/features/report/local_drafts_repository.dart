@@ -11,6 +11,8 @@ abstract final class DraftStatus {
   static const String draftLocal = 'draft_local';
   static const String analysisFailed = 'analysis_failed';
   static const String awaitingUserReview = 'awaiting_user_review';
+  static const String notReportable = 'not_reportable';
+  static const String pendingHumanReview = 'pending_human_review';
   static const String submitted = 'submitted';
 }
 

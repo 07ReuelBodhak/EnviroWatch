@@ -59,3 +59,18 @@ Decision: The agent runs `pre-push-security-review` and prepares exact Git comma
 ## D-013 — Defer Google OAuth; Email/Password Auth for MVP
 Status: Approved by the user (2026-12-06).
 Decision: Remove Google OAuth from the hackathon MVP (`TASK-006`). Implement Supabase email/password registration, login, persistent sessions, profile creation/editing, unique username validation, and sign-out, while keeping `AuthRepository` / `AuthController` extensible for future OAuth.
+
+## D-014 — Core Product Revision: AI Reportability Screening, NGO-Led Cleanups & Auditable Funding (No Reporting Rewards)
+Status: Approved by the user (2026-12-06).
+Decision: Reconcile EnviroWatch around the end-to-end civic action loop (`REPORT -> AI SCREENING -> VERIFICATION -> RISK MAPPING -> NGO APPROVAL -> COMMUNITY CLEANUP -> VERIFIED COMPENSATION -> RESOLUTION TRACKING`):
+1. **AI Reportability Screening:** Screen uploads into `reportable`, `not_reportable`, or `uncertain` (with `visually_suspected_hazardous` instead of `confirmed_toxic`, and separate `ai_confidence` vs `environmental_severity`). Exclude `not_reportable` from clusters, risk zones, hotspots, and cleanup funding; route `uncertain` potentially hazardous items to human review.
+2. **Zero Rewards for Reporting:** Keep zero cash, points, or per-photo/per-kg/per-bag payouts for submitting reports.
+3. **NGO-Managed Community Cleanups & Auditable Funding:** Approved NGOs independently inspect verified incidents, propose scoped cleanup projects with role/shift compensation and budgets, receive independent EnviroWatch funding approval (off-app payout execution for MVP, auditable in DB), manage participant registration/attendance/waste handover, and track resolution via fresh-evidence reassessment. Exclude the original reporter from **paid** participation on the specific incident they reported.
+
+## D-015 — Profile Dashboard, Non-Monetary Badging, Participation Reliability & Account Deletion
+Status: Approved by the user (2026-12-06).
+Decision:
+1. **Profile & Avatar Isolation:** Upgrade Profile into a dashboard (avatar upload/crop/remove, My Reports, NGO Participation History, Badges, Certificates/Training, Account Deletion). Gallery selection is permitted **exclusively** for profile avatars stored under `avatars/{user_id}/`; environmental reporting remains strictly camera-only.
+2. **Backend-Controlled Non-Monetary Badges:** Award recognition-only badges for unique verified reportable incidents (1, 5, 10, 25, 50, 100), NGO-verified completed cleanups (1, 5, 10, 25), and verified NGO training completion. Never count duplicates, `not_reportable`, rejected, or unverified reports, or incomplete applications.
+3. **No-Show Allegations, Appeals & Progressive Restrictions:** NGO no-show allegations never auto-restrict; only independent reviewer confirmation counts toward rolling 12-month progressive temporary restrictions (30 / 60 / 90 days + manual review; no permanent auto-ban). Enforce active restrictions server-side (before Groq inference) on reporting and cleanup applications while preserving read-only map/alerts/browsing and appeals.
+4. **Auditable Account Deletion:** Reauthenticate, remove avatar & personal notifications, cancel upcoming applications, anonymize profile tombstones (`profiles.user_id` retained without `auth.users` FK cascade), delete Supabase Auth user via server-side admin API, and preserve environmental/financial audit integrity.

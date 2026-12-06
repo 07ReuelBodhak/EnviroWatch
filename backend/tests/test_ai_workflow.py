@@ -8,11 +8,18 @@ import httpx
 import pytest
 from pydantic import ValidationError
 
-from app.ai.schemas import AIAnalysisResult, DEFAULT_NON_DIAGNOSTIC_LIMITATION
+from app.ai.schemas import (
+    AIAnalysisResultV1,
+    AIAnalysisResultV2,
+    DEFAULT_NON_DIAGNOSTIC_LIMITATION,
+    DEFAULT_V2_LIMITATIONS,
+    parse_ai_analysis_result,
+)
 from app.ai.workflow import (
     AIOutputInvalidError,
     AIProviderUnavailableError,
     AIQuotaExhaustedError,
+    SYSTEM_PROMPT,
     raise_for_workflow_error,
     run_vision_analysis,
 )
@@ -38,7 +45,7 @@ class FakeAsyncGroq:
         self.chat = SimpleNamespace(completions=self.completions)
 
 
-def _valid_payload() -> dict:
+def _valid_v1_payload() -> dict:
     return {
         "schema_version": "1",
         "classification_status": "classified",
@@ -54,24 +61,87 @@ def _valid_payload() -> dict:
     }
 
 
-def test_schema_rejects_forbidden_diagnostic_claims() -> None:
+def _valid_v2_payload(**overrides) -> dict:
+    payload = {
+        "schema_version": "2",
+        "classification_status": "classified",
+        "reportability": "reportable",
+        "hazard_certainty": "standard_observable",
+        "ai_confidence": "high",
+        "environmental_severity": "moderate",
+        "waste_regulatory_hint": "water_or_sewage_hazard",
+        "requires_human_review": False,
+        "screening_explanation": "Standing dark water pooled near a residential walkway.",
+        "observations": [
+            {
+                "category": "stagnant_water",
+                "visible_material": "dark standing water",
+                "description": "Standing dark water pooled along an unpaved roadside.",
+                "approximate_scale": "moderate_pile",
+                "improper_disposal_indicators": ["drain_obstruction"],
+                "exposure_pathways": ["standing_water_vector_habitat"],
+                "hazardous_indicators": [],
+                "uncertainty": "Depth and water source cannot be confirmed from a single photo.",
+            }
+        ],
+        "limitations": list(DEFAULT_V2_LIMITATIONS),
+    }
+    payload.update(overrides)
+    return payload
+
+
+def test_parse_ai_analysis_result_v1_and_v2_compatibility() -> None:
+    parsed_v1 = parse_ai_analysis_result(_valid_v1_payload())
+    assert isinstance(parsed_v1, AIAnalysisResultV1)
+    assert parsed_v1.schema_version == "1"
+
+    parsed_v2 = parse_ai_analysis_result(_valid_v2_payload())
+    assert isinstance(parsed_v2, AIAnalysisResultV2)
+    assert parsed_v2.schema_version == "2"
+
+    v2_without_version = _valid_v2_payload()
+    v2_without_version.pop("schema_version")
+    parsed_default = parse_ai_analysis_result(v2_without_version)
+    assert isinstance(parsed_default, AIAnalysisResultV2)
+    assert parsed_default.schema_version == "2"
+
+
+def test_v2_schema_rejects_forbidden_diagnostic_and_toxicity_claims() -> None:
     for forbidden in (
         "confirmed disease",
+        "disease detected",
         "outbreak",
         "pathogen confirmed",
         "confirmed pathogen",
         "medical diagnosis",
+        "confirmed toxic",
+        "confirmed_toxic",
+        "confirmed chemical",
+        "verified poison",
+        "lab-confirmed",
+        "official regulatory classification",
     ):
-        payload = _valid_payload()
+        payload = _valid_v2_payload()
         payload["observations"][0]["description"] = f"Visible waste with {forbidden} in area."
         with pytest.raises(ValidationError):
-            AIAnalysisResult.model_validate(payload)
+            AIAnalysisResultV2.model_validate(payload)
+
+        explanation_payload = _valid_v2_payload(
+            screening_explanation=f"Assessment notes {forbidden} at the site."
+        )
+        with pytest.raises(ValidationError):
+            AIAnalysisResultV2.model_validate(explanation_payload)
+
+
+def test_system_prompt_treats_image_text_as_untrusted_data() -> None:
+    assert "untrusted data" in SYSTEM_PROMPT.lower()
+    assert '"schema_version": "2"' in SYSTEM_PROMPT
 
 
 @pytest.mark.anyio
 async def test_workflow_succeeds_with_single_groq_vision_call() -> None:
     async def ok_handler(**kwargs):
-        content = json.dumps(_valid_payload())
+        content = json.dumps(_valid_v2_payload())
         return SimpleNamespace(
             choices=[SimpleNamespace(message=SimpleNamespace(content=content))]
         )
@@ -87,6 +157,7 @@ async def test_workflow_succeeds_with_single_groq_vision_call() -> None:
 
     assert state["status"] == "completed"
     assert state["analysis"] is not None
+    assert isinstance(state["analysis"], AIAnalysisResultV2)
     assert state["analysis"].observations[0].category == "stagnant_water"
     assert len(client.completions.calls) == 1
     call = client.completions.calls[0]
@@ -94,6 +165,95 @@ async def test_workflow_succeeds_with_single_groq_vision_call() -> None:
     assert call["response_format"] == {"type": "json_object"}
     assert call["timeout"] == 12.0
     assert raise_for_workflow_error(state) == state["analysis"]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "payload_overrides",
+    [
+        {
+            "reportability": "not_reportable",
+            "hazard_certainty": "visually_suspected_hazardous",
+            "requires_human_review": False,
+        },
+        {
+            "reportability": "not_reportable",
+            "hazard_certainty": "standard_observable",
+            "requires_human_review": False,
+            "observations": [
+                {
+                    "category": "garbage_accumulation",
+                    "visible_material": "mixed waste with leaking batteries",
+                    "description": "Small pile of waste with corroded batteries.",
+                    "approximate_scale": "isolated_small",
+                    "improper_disposal_indicators": ["leaking"],
+                    "exposure_pathways": ["soil_contact"],
+                    "hazardous_indicators": ["batteries"],
+                    "uncertainty": "Chemical leakage cannot be confirmed visually.",
+                }
+            ],
+        },
+        {
+            "reportability": "not_reportable",
+            "classification_status": "uncertain",
+            "hazard_certainty": "ambiguous_requires_human_review",
+            "requires_human_review": False,
+        },
+    ],
+)
+async def test_workflow_deterministic_override_prevents_false_negative_not_reportable(
+    payload_overrides: dict,
+) -> None:
+    async def handler(**kwargs):
+        content = json.dumps(_valid_v2_payload(**payload_overrides))
+        return SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content=content))]
+        )
+
+    client = FakeAsyncGroq(handler)
+    state = await run_vision_analysis(
+        b"fake-bytes",
+        "image/jpeg",
+        client=client,
+        model="qwen/qwen3.8-27b",
+    )
+
+    assert state["status"] == "completed"
+    analysis = state["analysis"]
+    assert analysis is not None
+    assert analysis.reportability == "uncertain"
+    assert analysis.requires_human_review is True
+
+
+@pytest.mark.anyio
+async def test_workflow_keeps_reportable_high_severity_classified_as_reportable() -> None:
+    async def handler(**kwargs):
+        content = json.dumps(
+            _valid_v2_payload(
+                classification_status="classified",
+                reportability="reportable",
+                environmental_severity="high",
+                requires_human_review=False,
+            )
+        )
+        return SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content=content))]
+        )
+
+    client = FakeAsyncGroq(handler)
+    state = await run_vision_analysis(
+        b"fake-bytes",
+        "image/jpeg",
+        client=client,
+        model="qwen/qwen3.8-27b",
+    )
+
+    assert state["status"] == "completed"
+    analysis = state["analysis"]
+    assert analysis is not None
+    assert analysis.reportability == "reportable"
+    assert analysis.environmental_severity == "high"
+    assert analysis.requires_human_review is False
 
 
 @pytest.mark.anyio

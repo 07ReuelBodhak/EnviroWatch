@@ -18,7 +18,11 @@ from app.ai.image_sanitizer import (
     UnsupportedImageError,
     sanitize_upload_file,
 )
-from app.ai.schemas import AIAnalysisResult
+from app.ai.schemas import (
+    AIAnalysisResultV1,
+    AIAnalysisResultV2,
+    parse_ai_analysis_result,
+)
 from app.ai.workflow import run_vision_analysis
 from app.api import (
     get_app_settings,
@@ -36,6 +40,8 @@ from app.api.v1.schemas import (
     OwnerReportDetail,
     PublicLocation,
     PublicReportDetail,
+    ReportVerifyRequest,
+    ReportVerifyResponse,
     UpdateReportRequest,
 )
 from app.core.auth import get_current_user_id
@@ -55,12 +61,12 @@ _MIME_TO_EXT: dict[str, str] = {
 _PROMPT_VERSION = "1"
 
 
-def _parse_analysis(detail: dict[str, Any]) -> AIAnalysisResult | None:
+def _parse_analysis(detail: dict[str, Any]) -> AIAnalysisResultV1 | AIAnalysisResultV2 | None:
     raw = detail.get("result_json")
     if not isinstance(raw, dict) or detail.get("classification_status") == "failed":
         return None
     try:
-        return AIAnalysisResult.model_validate(raw)
+        return parse_ai_analysis_result(raw)
     except ValueError:
         return None
 
@@ -82,6 +88,13 @@ def _build_owner_detail(
         created_at=detail["created_at"],
         signed_image_url=signed_image_url,
         analysis=_parse_analysis(detail),
+        reportability=detail.get("reportability"),
+        hazard_certainty=detail.get("hazard_certainty"),
+        ai_confidence=detail.get("ai_confidence"),
+        environmental_severity=detail.get("environmental_severity"),
+        requires_human_review=bool(detail.get("requires_human_review", False)),
+        author_display_label=detail.get("author_display_label") or "Community member",
+        cluster_id=detail.get("cluster_id"),
         location_exact=PublicLocation(
             latitude=float(detail["exact_lat"]),
             longitude=float(detail["exact_lng"]),
@@ -108,6 +121,8 @@ async def analyze_report(
     storage: SupabaseStorageService = Depends(get_storage_service),
 ) -> AnalyzeReportResponse | JSONResponse:
     """Validate/sanitize uploaded image, enforce duplicate protection, and run AI vision."""
+    await repo.ensure_user_not_restricted(user_id=user_id, blocked_action="report_analyze")
+
     recent_count = await repo.count_recent_user_analyses(user_id=user_id, window_hours=1)
     if recent_count >= settings.ANALYZE_USER_RATE_LIMIT_PER_HOUR:
         raise AppError(
@@ -212,17 +227,27 @@ async def analyze_report(
                 },
             )
 
-        analysis: AIAnalysisResult | None = vision_state.get("analysis")
+        analysis: AIAnalysisResultV2 | None = vision_state.get("analysis")
         if vision_state.get("status") == "completed" and analysis is not None:
             draft_status = "awaiting_user_review"
             classification_status = analysis.classification_status
             analysis_payload = analysis.model_dump(mode="json")
+            reportability = analysis.reportability
+            hazard_certainty = analysis.hazard_certainty
+            ai_confidence = analysis.ai_confidence
+            environmental_severity = analysis.environmental_severity
+            requires_human_review = analysis.requires_human_review
             error_code = None
         else:
             draft_status = "processing_failed"
             classification_status = "failed"
             error_code = vision_state.get("error_code") or "AI_PROVIDER_UNAVAILABLE"
             analysis_payload = {"error_code": error_code}
+            reportability = None
+            hazard_certainty = None
+            ai_confidence = None
+            environmental_severity = None
+            requires_human_review = False
 
         persisted = await repo.create_analyzed_draft(
             report_id=report_id,
@@ -242,6 +267,11 @@ async def analyze_report(
             prompt_version=_PROMPT_VERSION,
             classification_status=classification_status,
             analysis_payload=analysis_payload,
+            reportability=reportability,
+            hazard_certainty=hazard_certainty,
+            ai_confidence=ai_confidence,
+            environmental_severity=environmental_severity,
+            requires_human_review=requires_human_review,
             settings=settings,
         )
         return AnalyzeReportResponse(
@@ -265,6 +295,8 @@ async def finalize_report(
     repo: ReportRepository = Depends(get_report_repository),
 ) -> JSONResponse:
     """Confirm category/description, finalize report, and run clustering/risk/alerts."""
+    await repo.ensure_user_not_restricted(user_id=user_id, blocked_action="report_submit")
+
     payload, is_replay = await repo.finalize_report(
         report_id=body.report_id,
         user_id=user_id,
@@ -276,6 +308,7 @@ async def finalize_report(
         location_source=body.location_source,
         location_accuracy_m=body.location_accuracy_m,
         observed_at=body.observed_at,
+        request_human_review=body.request_human_review,
         settings=settings,
     )
     response_model = FinalizeReportResponse(**payload)
@@ -367,6 +400,13 @@ async def get_report_detail(
         created_at=detail["created_at"],
         signed_image_url=signed_url,
         analysis=_parse_analysis(detail),
+        reportability=detail.get("reportability"),
+        hazard_certainty=detail.get("hazard_certainty"),
+        ai_confidence=detail.get("ai_confidence"),
+        environmental_severity=detail.get("environmental_severity"),
+        requires_human_review=bool(detail.get("requires_human_review", False)),
+        author_display_label=detail.get("author_display_label") or "Community member",
+        cluster_id=detail.get("cluster_id"),
     )
 
 
@@ -391,3 +431,23 @@ async def update_report_draft(
     if detail.get("storage_path"):
         signed_url = await storage.create_signed_url(detail["storage_path"])
     return _build_owner_detail(detail, signed_url)
+
+
+@router.post("/reports/{report_id}/verify", response_model=ReportVerifyResponse)
+async def verify_report(
+    report_id: UUID,
+    body: ReportVerifyRequest,
+    user_id: UUID = Depends(get_current_user_id),
+    settings: Settings = Depends(get_app_settings),
+    repo: ReportRepository = Depends(get_report_repository),
+) -> ReportVerifyResponse:
+    """Record NGO/reviewer human verification for a finalized report."""
+    result = await repo.verify_report(
+        report_id=report_id,
+        reviewer_user_id=user_id,
+        decision=body.decision,
+        inspection_notes=body.inspection_notes,
+        ngo_id=body.ngo_id,
+        settings=settings,
+    )
+    return ReportVerifyResponse(**result)

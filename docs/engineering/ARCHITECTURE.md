@@ -1,48 +1,47 @@
 # Architecture
 
-Status: **PROPOSED FOR APPROVAL (`ARCH-001`)** — Reconciled against `docs/srs.pdf` (v1.0 baseline), `docs/engineering/DESIGN_TOKENS.md`, and user-approved decisions `D-006` through `D-009` (2026-12-06).
+Status: **REVISED FOR `D-014` APPROVAL (2026-12-06)** — Reconciled against `docs/srs.pdf` (v1.0 baseline), `docs/engineering/DESIGN_TOKENS.md`, and Decisions `D-006` through `D-014`.
 
-> **Scope & Priority:** Built for a **working, demonstrable 12-hour hackathon MVP** covering **all of India** (`D-006`), limited strictly to the **four essential MVP capabilities** (`FR-AUTH`, `FR-REPORT`, `FR-AI`, `FR-MAP`, `FR-CLUSTER`, `FR-RISK`, `FR-ALERT`, plus minimal offline draft/cache support). No product code or package installation occurs until this architecture is approved.
+> **Core Experience (`D-014`):** `REPORT -> AI SCREENING -> VERIFICATION -> RISK MAPPING -> NGO APPROVAL -> COMMUNITY CLEANUP -> VERIFIED COMPENSATION -> RESOLUTION TRACKING`. Covers **all of India** (`D-006`) with zero hardcoded data (`D-007`).
 
-## 1. Four MVP Capabilities & Exclusions
+## 1. Revised MVP Capabilities & Exclusions
 
-1. **AI-powered environmental photo reporting** (`FR-REPORT-001..014`, `FR-AI-001..008`, `FR-AI-010`)
-2. **Interactive geographical environmental risk map** (`FR-MAP-001..010`, `FR-MAP-011..012` P1 as feasible)
-3. **Geographical incident clustering and hotspot detection** (`FR-CLUSTER-001..009`)
-4. **Compound environmental health-risk assessment and community alerts** (`FR-RISK-001..009`, `FR-ALERT-001..005`, `FR-ALERT-007..008`)
+1. **AI-powered photo capture, deduplication & reportability screening** (`reportable`, `not_reportable`, `uncertain`; `visually_suspected_hazardous` without toxicity claims)
+2. **Human/NGO hazard verification & India-wide geographical environmental risk map** (`flutter_map` + OSM, excluding `not_reportable` & unverified `uncertain` items from active risk)
+3. **Deterministic incident clustering, compound risk rules & in-app community alerts**
+4. **NGO-managed community cleanups, independent funding approval, verified role/shift compensation & fresh-evidence resolution tracking**
 
-**Explicit MVP Exclusions (`docs/srs.pdf` pp. 1–2, 21–22; `D-008`):**
-- Rewards, points, tokens, cryptocurrency, or cash payouts (Stitch screen `24439f8004c64970aa68cc17ee17c497` is out of scope).
-- Government/municipal portals or integrations, external sensor networks, satellite layers, crowd/population-density mapping, medical diagnosis/outbreak claims, social chat/marketplace, voice reporting, weather, and push notifications (`FR-ALERT-006` P1 deferred; in-app alert inbox only).
-- Extra infrastructure: no Redis, Celery, Kafka, vector database, or microservices (`docs/srs.pdf` p. 21).
+**Explicit Exclusions (`D-008`, `D-014`):**
+- **Zero reporting rewards:** No cash, points, tokens, or payment per photo, kilogram, bag, or report. No user wallet.
+- Government/municipal portals, external sensor networks, satellite layers, medical diagnosis/toxicity confirmation claims, social chat, and push notifications.
+- Extra infrastructure: no Redis, Celery, Kafka, vector database, or microservices.
 
 ## 2. System Architecture (Modular Monolith)
 
 ```
 +---------------------------+        HTTPS + Bearer JWT         +----------------------------------+
 |  Flutter Android Client   | --------------------------------> |     FastAPI Modular Monolith     |
-|  - Presentation (Stitch)  |                                   |  - api/ (v1 routers, Pydantic)   |
-|  - Data/Repos + SQLite    |        Supabase Auth SDK          |  - core/ (config, JWKS/JWT auth) |
-|  - flutter_map (OSM)      | <-------------------------------> |  - services/ (report, geo, risk, |
-+---------------------------+                                   |    alert, storage)               |
-                                                                |  - repositories/ (async SQL)     |
-                                                                |  - ai/ (LangGraph + Groq)        |
+|  - Auth & Profile         |                                   |  - api/v1 (reports, map, alerts, |
+|  - Camera + SQLite Drafts |        Supabase Auth SDK          |    verifications, cleanups, NGOs)|
+|  - flutter_map (OSM)      | <-------------------------------> |  - core/ (config, JWKS/JWT, RBAC)|
+|  - Cleanups & NGO Review  |                                   |  - services/ (geo, cluster, risk,|
++---------------------------+                                   |    alert, storage, cleanup)      |
+                                                                |  - ai/ (Sanitizer, Hash, LangGraph)|
                                                                 +--------+---------------+---------+
                                                                          |               |
                                                     asyncpg / SQL        |               | HTTPS (server-only)
                                                                          v               v
                                                         +----------------------+   +------------------+
                                                         | Supabase PostgreSQL  |   | Groq Vision API  |
-                                                        | + PostGIS + Storage  |   | (Llama 4 model)  |
+                                                        | + PostGIS + Storage  |   | (qwen3.8-27b)    |
                                                         +----------------------+   +------------------+
 ```
 
 ### Key Architectural Rules
-- **India-wide dynamic data (`D-006`, `D-007`):** Zero hardcoded Pune coordinates, city boundaries, markers, counts, or risk assessments. Every map marker, cluster, hotspot, and risk assessment is queried from PostgreSQL/PostGIS and computed dynamically from real submitted reports.
-- **Backend owns business logic & privacy:** FastAPI verifies Supabase JWTs (via JWKS `ES256`/`RS256` or configured `HS256` secret), derives `user_id` strictly from verified token claims, strips/generalizes exact GPS coordinates before returning public DTOs, and enforces ownership/authorization independently of Flutter.
-- **Deterministic geo & risk rules:** PostGIS `ST_DWithin` (geography/metres, SRID 4326) with a GiST index finds candidate reports; deterministic Python rules evaluate cluster eligibility, relatedness, and operational priority (`low`, `moderate`, `high`, `insufficient_evidence`). Areas without sufficient qualifying reports are never labeled `low` (`D-007`).
-- **AI boundary (`AI_WORKFLOW.md`):** LangGraph runs a deterministic state graph (`StateGraph`) calling Groq server-side. All model outputs are validated with Pydantic; LLMs never query the DB, alter permissions, choose unconstrained risk scores, publish alerts, or claim confirmed disease/outbreaks.
-- **Client separation & offline resilience:** Flutter keeps presentation separate from repositories/SQLite local storage (`NFR-OFFLINE-001..003`). Drafts and pending uploads are stored locally in SQLite + app-private image files and use client-generated `idempotency_key`s so retries never create duplicate reports.
+- **India-wide dynamic data (`D-006`, `D-007`):** Zero hardcoded Pune coordinates, markers, NGOs, budgets, or risk assessments.
+- **Backend owns business logic, privacy & anti-abuse:** FastAPI derives `user_id` strictly from verified Supabase JWTs, strips EXIF/GPS and generalizes `location_public` (`200m` grid), enforces `not_reportable`/`uncertain` gating, and enforces NGO/reviewer authorization + self-approval/reporter-payout bans in both FastAPI and PostgreSQL constraints.
+- **Deterministic geo, risk & remediation separation:** Cleanup projects never count as environmental risk; completing a cleanup updates `remediation_status` and requires fresh evidence before changing risk priority.
+- **Single-call AI boundary (`AI_WORKFLOW.md`):** Pre-AI layered fingerprinting runs before Groq; `qwen/qwen3.8-27b` runs at most once per accepted non-duplicate image; LLMs never confirm toxicity/disease, query DB, or approve funding.
 
 ## 3. Flutter & Backend Module Layout
 

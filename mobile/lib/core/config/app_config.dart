@@ -9,12 +9,16 @@ class AppConfig {
     required this.supabasePublishableKey,
     required this.apiBaseUrl,
     this.mapTileUrlTemplate = defaultMapTileUrlTemplate,
+    this.demoMode = false,
+    this.demoUserIndex = 1,
   });
 
   final String supabaseUrl;
   final String supabasePublishableKey;
   final String apiBaseUrl;
   final String mapTileUrlTemplate;
+  final bool demoMode;
+  final int demoUserIndex;
 
   /// Reads build-time `--dart-define` values with emulator-friendly API default.
   factory AppConfig.fromEnvironment() {
@@ -30,6 +34,8 @@ class AppConfig {
       'MAP_TILE_URL',
       defaultValue: defaultMapTileUrlTemplate,
     );
+    const demoMode = bool.fromEnvironment('DEMO_MODE', defaultValue: false);
+    const demoUserIndex = int.fromEnvironment('DEMO_USER', defaultValue: 1);
 
     return AppConfig(
       supabaseUrl: supabaseUrl.trim(),
@@ -40,15 +46,19 @@ class AppConfig {
       mapTileUrlTemplate: mapTileUrlTemplate.trim().isEmpty
           ? defaultMapTileUrlTemplate
           : mapTileUrlTemplate.trim(),
+      demoMode: demoMode,
+      demoUserIndex: demoUserIndex,
     );
   }
 
-  /// True when required Supabase public configuration is present.
+  /// True when required Supabase public configuration is present (or Demo Mode is active).
   bool get isConfigured =>
-      supabaseUrl.isNotEmpty && supabasePublishableKey.isNotEmpty;
+      demoMode || (supabaseUrl.isNotEmpty && supabasePublishableKey.isNotEmpty);
 
-  List<String> get missingKeys => [
-    if (supabaseUrl.isEmpty) 'SUPABASE_URL',
-    if (supabasePublishableKey.isEmpty) 'SUPABASE_PUBLISHABLE_KEY',
-  ];
+  List<String> get missingKeys => demoMode
+      ? const []
+      : [
+          if (supabaseUrl.isEmpty) 'SUPABASE_URL',
+          if (supabasePublishableKey.isEmpty) 'SUPABASE_PUBLISHABLE_KEY',
+        ];
 }

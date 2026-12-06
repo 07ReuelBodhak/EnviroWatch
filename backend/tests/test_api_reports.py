@@ -12,10 +12,19 @@ import pytest
 
 from app.ai.image_fingerprint import StoredFingerprint, compute_image_fingerprint
 from app.ai.image_sanitizer import sanitize_image_bytes
-from app.ai.schemas import AIAnalysisResult, VisualObservation
+from app.ai.schemas import (
+    AIAnalysisResultV1,
+    AIAnalysisResultV2,
+    VisualObservationV2,
+)
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.main import create_app
+from app.services.report_repository import (
+    CLUSTER_ELIGIBLE_REPORT_STATUSES,
+    FINALIZED_REPORT_STATUSES,
+    _resolve_finalized_status,
+)
 
 
 def _make_jwt(user_id: UUID, secret: str) -> str:
@@ -68,6 +77,11 @@ class FakeRepo:
 
     async def get_profile(self, user_id: UUID) -> dict[str, Any] | None:
         return self.profiles.get(user_id)
+
+    async def ensure_user_not_restricted(
+        self, *, user_id: UUID, blocked_action: str
+    ) -> None:
+        return None
 
     async def upsert_profile(
         self, *, user_id: UUID, username: str, display_name: str | None
@@ -125,6 +139,12 @@ class FakeRepo:
             "storage_path": kwargs["storage_path"],
             "classification_status": kwargs["classification_status"],
             "result_json": kwargs["analysis_payload"],
+            "reportability": kwargs.get("reportability"),
+            "hazard_certainty": kwargs.get("hazard_certainty"),
+            "ai_confidence": kwargs.get("ai_confidence"),
+            "environmental_severity": kwargs.get("environmental_severity"),
+            "requires_human_review": bool(kwargs.get("requires_human_review", False)),
+            "cluster_id": None,
         }
         return {"report_id": rid, "status": kwargs["status"]}
 
@@ -160,22 +180,40 @@ class FakeRepo:
             raise AppError(code="RESOURCE_NOT_FOUND", message="Report not found.", status_code=404)
         if row["user_id"] != uid:
             raise AppError(code="FORBIDDEN", message="Forbidden.", status_code=403)
-        is_replay = (uid, idem) in self.finalized_replays
-        row["status"] = "submitted"
+        if row["status"] in FINALIZED_REPORT_STATUSES and (uid, idem) in self.finalized_replays:
+            return (
+                {
+                    "id": rid,
+                    "status": row["status"],
+                    "category": row["category"],
+                    "public_location": {"latitude": row["public_lat"], "longitude": row["public_lng"]},
+                    "observed_at": row["observed_at"],
+                    "created_at": row["created_at"],
+                    "cluster_id": row["cluster_id"],
+                },
+                True,
+            )
+        next_status, should_cluster = _resolve_finalized_status(
+            reportability=row.get("reportability"),
+            requires_human_review=bool(row.get("requires_human_review", False)),
+            request_human_review=bool(kwargs.get("request_human_review", False)),
+        )
+        row["status"] = next_status
         row["category"] = kwargs["category"]
         row["user_description"] = kwargs["user_description"]
+        row["cluster_id"] = uuid4() if should_cluster else None
         self.finalized_replays.add((uid, idem))
         return (
             {
                 "id": rid,
-                "status": "submitted",
+                "status": next_status,
                 "category": row["category"],
                 "public_location": {"latitude": row["public_lat"], "longitude": row["public_lng"]},
                 "observed_at": row["observed_at"],
                 "created_at": row["created_at"],
-                "cluster_id": uuid4(),
+                "cluster_id": row["cluster_id"],
             },
-            is_replay,
+            False,
         )
 
     async def list_nearby_reports(self, **kwargs: Any) -> list[dict[str, Any]]:
@@ -190,7 +228,7 @@ class FakeRepo:
                 "created_at": r["created_at"],
             }
             for r in self.reports.values()
-            if r["status"] == "submitted"
+            if r["status"] in CLUSTER_ELIGIBLE_REPORT_STATUSES
         ]
 
 
@@ -236,13 +274,23 @@ def test_profile_and_analyze_success_and_role_based_report_detail(
         vision_calls += 1
         return {
             "status": "completed",
-            "analysis": AIAnalysisResult(
+            "analysis": AIAnalysisResultV2(
                 classification_status="classified",
+                reportability="reportable",
+                hazard_certainty="standard_observable",
+                ai_confidence="high",
+                environmental_severity="moderate",
+                requires_human_review=False,
+                screening_explanation="Visible stagnant water pooling near a roadside drain.",
                 observations=[
-                    VisualObservation(
+                    VisualObservationV2(
                         category="stagnant_water",
+                        visible_material="standing water",
                         description="Standing water near drain",
-                        visual_evidence=["pooled water"],
+                        approximate_scale="small_localized",
+                        improper_disposal_indicators=[],
+                        exposure_pathways=["surface_water_runoff"],
+                        hazardous_indicators=[],
                         uncertainty="Cannot confirm pathogen presence",
                     )
                 ],
@@ -407,13 +455,23 @@ def test_finalize_idempotent_replay_patch_conflict_and_nearby(
     async def fake_vision(*args: Any, **kwargs: Any) -> dict[str, Any]:
         return {
             "status": "completed",
-            "analysis": AIAnalysisResult(
+            "analysis": AIAnalysisResultV2(
                 classification_status="classified",
+                reportability="reportable",
+                hazard_certainty="standard_observable",
+                ai_confidence="high",
+                environmental_severity="moderate",
+                requires_human_review=False,
+                screening_explanation="Visible accumulated plastic waste.",
                 observations=[
-                    VisualObservation(
+                    VisualObservationV2(
                         category="garbage_accumulation",
+                        visible_material="plastic waste",
                         description="Garbage pile",
-                        visual_evidence=["plastic waste"],
+                        approximate_scale="moderate_pile",
+                        improper_disposal_indicators=["uncontained_dumping"],
+                        exposure_pathways=["soil_contact"],
+                        hazardous_indicators=[],
                         uncertainty="Cannot confirm duration",
                     )
                 ],
@@ -510,3 +568,208 @@ def test_get_profile_returns_existing_404_when_absent_and_401_without_jwt() -> N
     assert body["username"] == "citizen_two"
     assert body["display_name"] == "Citizen Two"
     assert "created_at" in body
+
+
+def test_get_report_detail_parses_v1_and_v2_analyses() -> None:
+    client, repo, _, secret = _build_client()
+    owner_id = uuid4()
+    other_id = uuid4()
+    owner_token = _make_jwt(owner_id, secret)
+    other_token = _make_jwt(other_id, secret)
+    now = datetime.now(timezone.utc)
+
+    v1_id = uuid4()
+    v1_payload = AIAnalysisResultV1(
+        classification_status="classified",
+        observations=[
+            {
+                "category": "stagnant_water",
+                "description": "Standing water",
+                "visual_evidence": ["water"],
+                "uncertainty": "Cannot confirm pathogen presence",
+            }
+        ],
+        limitations=["Visual inspection only."],
+    ).model_dump(mode="json")
+    repo.reports[v1_id] = {
+        "id": v1_id,
+        "user_id": owner_id,
+        "idempotency_key": "idem-v1",
+        "category": "stagnant_water",
+        "user_description": None,
+        "status": "submitted",
+        "location_source": "gps",
+        "location_accuracy_m": None,
+        "observed_at": now,
+        "created_at": now,
+        "updated_at": now,
+        "exact_lat": 19.076,
+        "exact_lng": 72.8777,
+        "public_lat": 19.08,
+        "public_lng": 72.88,
+        "storage_path": "reports/v1.jpg",
+        "classification_status": "classified",
+        "result_json": v1_payload,
+    }
+
+    v2_id = uuid4()
+    v2_payload = AIAnalysisResultV2(
+        classification_status="classified",
+        reportability="uncertain",
+        hazard_certainty="ambiguous_requires_human_review",
+        ai_confidence="low",
+        environmental_severity="moderate",
+        requires_human_review=True,
+        screening_explanation="Unclear material requires reviewer confirmation.",
+        observations=[
+            VisualObservationV2(
+                category="other_uncertain",
+                description="Unclear spill",
+                uncertainty="Cannot confirm substance",
+            )
+        ],
+        limitations=["Visual inspection only."],
+    ).model_dump(mode="json")
+    repo.reports[v2_id] = {
+        "id": v2_id,
+        "user_id": owner_id,
+        "idempotency_key": "idem-v2",
+        "category": "other_uncertain",
+        "user_description": None,
+        "status": "pending_human_review",
+        "location_source": "gps",
+        "location_accuracy_m": None,
+        "observed_at": now,
+        "created_at": now,
+        "updated_at": now,
+        "exact_lat": 19.076,
+        "exact_lng": 72.8777,
+        "public_lat": 19.08,
+        "public_lng": 72.88,
+        "storage_path": "reports/v2.jpg",
+        "classification_status": "classified",
+        "result_json": v2_payload,
+        "reportability": "uncertain",
+        "hazard_certainty": "ambiguous_requires_human_review",
+        "ai_confidence": "low",
+        "environmental_severity": "moderate",
+        "requires_human_review": True,
+    }
+
+    v1_res = client.get(
+        f"/api/v1/reports/{v1_id}",
+        headers={"Authorization": f"Bearer {other_token}"},
+    )
+    assert v1_res.status_code == 200
+    assert v1_res.json()["analysis"]["schema_version"] == "1"
+
+    v2_owner = client.get(
+        f"/api/v1/reports/{v2_id}",
+        headers={"Authorization": f"Bearer {owner_token}"},
+    )
+    assert v2_owner.status_code == 200
+    assert v2_owner.json()["analysis"]["schema_version"] == "2"
+    assert v2_owner.json()["reportability"] == "uncertain"
+    assert v2_owner.json()["requires_human_review"] is True
+
+    v2_pub = client.get(
+        f"/api/v1/reports/{v2_id}",
+        headers={"Authorization": f"Bearer {other_token}"},
+    )
+    assert v2_pub.status_code == 200
+    assert v2_pub.json()["analysis"]["schema_version"] == "2"
+    assert v2_pub.json()["hazard_certainty"] == "ambiguous_requires_human_review"
+    assert v2_pub.json()["ai_confidence"] == "low"
+    assert v2_pub.json()["environmental_severity"] == "moderate"
+
+
+@pytest.mark.parametrize(
+    ("reportability", "requires_human_review", "request_human_review", "expected_status", "expect_cluster"),
+    [
+        ("not_reportable", False, False, "not_reportable", False),
+        ("not_reportable", False, True, "pending_human_review", False),
+        ("uncertain", True, False, "pending_human_review", False),
+        ("reportable", False, False, "submitted", True),
+    ],
+)
+def test_finalize_gating_not_reportable_uncertain_and_reportable(
+    monkeypatch: pytest.MonkeyPatch,
+    reportability: str,
+    requires_human_review: bool,
+    request_human_review: bool,
+    expected_status: str,
+    expect_cluster: bool,
+) -> None:
+    client, _, _, secret = _build_client()
+    user_id = uuid4()
+    token = _make_jwt(user_id, secret)
+
+    async def fake_vision(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        return {
+            "status": "completed",
+            "analysis": AIAnalysisResultV2(
+                classification_status="classified" if reportability == "reportable" else "uncertain",
+                reportability=reportability,  # type: ignore[arg-type]
+                hazard_certainty="standard_observable"
+                if reportability == "reportable"
+                else "ambiguous_requires_human_review",
+                ai_confidence="high" if reportability == "reportable" else "low",
+                environmental_severity="moderate" if reportability == "reportable" else "insignificant",
+                requires_human_review=requires_human_review,
+                screening_explanation="Deterministic gating test screening explanation.",
+                observations=[
+                    VisualObservationV2(
+                        category="garbage_accumulation",
+                        description="Observed scene",
+                        uncertainty="Visual inspection only",
+                    )
+                ],
+                limitations=["Visual inspection only."],
+            ),
+        }
+
+    monkeypatch.setattr("app.api.v1.reports.run_vision_analysis", fake_vision)
+    analyze_res = client.post(
+        "/api/v1/reports/analyze",
+        headers={"Authorization": f"Bearer {token}"},
+        files={"image": ("hazard.jpg", _make_test_jpeg_bytes(), "image/jpeg")},
+        data={
+            "latitude": "19.076",
+            "longitude": "72.8777",
+            "location_source": "gps",
+            "observed_at": "2026-12-06T05:30:00Z",
+            "idempotency_key": f"idem-{reportability}-{request_human_review}",
+        },
+    )
+    assert analyze_res.status_code == 200
+    report_id = analyze_res.json()["report_id"]
+
+    fin_res = client.post(
+        "/api/v1/reports",
+        headers={"Authorization": f"Bearer {token}"},
+        json={
+            "report_id": report_id,
+            "idempotency_key": f"idem-{reportability}-{request_human_review}",
+            "category": "garbage_accumulation",
+            "user_description": "Test submission",
+            "latitude": 19.076,
+            "longitude": 72.8777,
+            "location_source": "gps",
+            "observed_at": "2026-12-06T05:30:00Z",
+            "request_human_review": request_human_review,
+        },
+    )
+    assert fin_res.status_code == 201
+    fin_json = fin_res.json()
+    assert fin_json["status"] == expected_status
+    if expect_cluster:
+        assert fin_json["cluster_id"] is not None
+    else:
+        assert fin_json["cluster_id"] is None
+
+    nearby = client.get(
+        "/api/v1/reports/nearby?min_lat=19.0&min_lng=72.0&max_lat=20.0&max_lng=73.0",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert nearby.status_code == 200
+    assert len(nearby.json()["data"]) == (1 if expect_cluster else 0)

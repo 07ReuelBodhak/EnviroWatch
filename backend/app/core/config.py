@@ -52,6 +52,15 @@ class Settings(BaseSettings):
     ANALYZE_USER_RATE_LIMIT_PER_HOUR: int = Field(default=20, gt=0)
     FINGERPRINT_RESERVATION_TTL_SECONDS: int = Field(default=60, gt=0)
 
+    # Optional CORS origins for deployed web clients (comma-separated, never `*`)
+    ALLOWED_CORS_ORIGINS: str | None = None
+
+    # Progressive temporary account restriction bounds (TASK-013, D-015)
+    RESTRICTION_DAYS_1ST: int = Field(default=30, gt=0)
+    RESTRICTION_DAYS_2ND: int = Field(default=60, gt=0)
+    RESTRICTION_DAYS_3RD: int = Field(default=90, gt=0)
+    RESTRICTION_ROLLING_MONTHS: int = Field(default=12, gt=0)
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:

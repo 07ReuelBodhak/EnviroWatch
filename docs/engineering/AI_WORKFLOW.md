@@ -38,7 +38,7 @@ START
 END
 ```
 
-## 3. Versioned Pydantic AI Response Contract (`schema_version = "1"`)
+## 3. Versioned Pydantic AI Response Contract (`schema_version = "2"`, `D-014`)
 
 ```python
 class VisualObservation(BaseModel):
@@ -50,20 +50,44 @@ class VisualObservation(BaseModel):
         "open_waste_burning",
         "other_uncertain",
     ]
-    description: str  # visible condition only
-    visual_evidence: list[str]
+    visible_material: str        # visible material or waste type only
+    description: str             # observable evidence only
+    approximate_scale: str       # isolated_small | moderate_pile | widespread_dumping | unclear
+    improper_disposal_indicators: list[str]  # mixed, dumped, leaking, drain_obstruction, near_water_body
+    exposure_pathways: list[str]
+    hazardous_indicators: list[str]  # e.g. batteries, e-waste, sharps, unlabeled chemical drums
     uncertainty: str
 
 class AIAnalysisResult(BaseModel):
-    schema_version: Literal["1"] = "1"
-    classification_status: Literal[
-        "classified",
-        "uncertain",
-        "not_enough_visual_evidence",
-    ]
+    schema_version: Literal["2"] = "2"
+    classification_status: Literal["classified", "uncertain", "not_enough_visual_evidence"]
+    reportability: Literal["reportable", "not_reportable", "uncertain"]
+    hazard_certainty: Literal[
+        "standard_observable",
+        "visually_suspected_hazardous",
+        "ambiguous_requires_human_review",
+    ]  # NEVER "confirmed_toxic"
+    ai_confidence: Literal["low", "medium", "high"]  # visual certainty ONLY
+    environmental_severity: Literal["insignificant", "low", "moderate", "high", "unknown"]
+    waste_regulatory_hint: Literal[
+        "ordinary_solid_waste",
+        "suspected_hazardous_or_chemical",
+        "suspected_biomedical",
+        "suspected_ewaste_or_battery",
+        "water_or_sewage_hazard",
+        "other_uncertain",
+    ]  # informational Indian waste-rule context; never an official regulatory classification
+    requires_human_review: bool
+    screening_explanation: str
     observations: list[VisualObservation]
-    limitations: list[str]  # must include non-diagnostic caveat
+    limitations: list[str]  # non-diagnostic, non-toxicity, non-official-classification caveats
 ```
+
+### Reportability Screening & Deterministic Gating (`D-014`)
+- **`reportable`**: Meaningful waste accumulation, drain/waterway obstruction, illegal dumping, `visually_suspected_hazardous` (batteries, e-waste, chemical drums, leaking unknown liquids, sharps), or existing hazards (`open_sewage`, significant `stagnant_water`, `dead_animal`, `open_waste_burning`). Eligible for `submitted` -> clustering -> risk mapping -> NGO verification.
+- **`not_reportable`**: Isolated wrappers, minor roadside litter, or normal household waste without meaningful environmental impact. Saved as `not_reportable` with a polite `screening_explanation`; **never** enters `incident_clusters`, `risk_assessments`, hotspots, or cleanup funding.
+- **`uncertain`**: Poor image quality, unknown substances, or ambiguous suspected hazards. Routed to `pending_human_review` (`requires_human_review = true`); **never** auto-marked safe/non-hazardous and **never** enters `active` hotspots until human/NGO verification.
+- **Anti-toxicity & non-diagnostic guardrails:** Output validators reject `confirmed toxic`, `confirmed chemical`, `verified poison`, `lab-confirmed`, `official regulatory classification`, `confirmed disease`, `outbreak`, and `pathogen confirmed`. AI confidence is kept strictly separate from environmental severity, and deterministic Python rules still own final cluster risk priority.
 
 ## 4. Deterministic Clustering & Risk Rules (`FR-CLUSTER`, `FR-RISK`, `D-007`)
 
