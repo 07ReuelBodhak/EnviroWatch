@@ -51,3 +51,11 @@ Decision: After each completed task passes QA, run `pre-push-security-review` (`
 ## D-011 — Specialist delegation via `invoke_subagent`
 Status: Approved by the user (2026-12-06).
 Decision: Delegate implementation tasks to specialist agents (`database-engineer`, `fastapi-backend`, `ai-workflow`, `flutter-frontend`) via native `invoke_subagent` (since `scripts/antigravity-dispatch.ps1` `agy --print` lacks file-write/command tools). Keep `risk-reviewer`, `qa-verifier`, and `security-reviewer` delegated via `invoke_subagent` as well.
+
+## D-012 — User executes Git commit/push commands
+Status: Approved by the user (2026-12-06).
+Decision: The agent runs `pre-push-security-review` and prepares exact Git commands for the user to paste and run; the agent does not run `git commit` or `git push`.
+
+## D-013 — Defer Google OAuth; Email/Password Auth for MVP
+Status: Approved by the user (2026-12-06).
+Decision: Remove Google OAuth from the hackathon MVP (`TASK-006`). Implement Supabase email/password registration, login, persistent sessions, profile creation/editing, unique username validation, and sign-out, while keeping `AuthRepository` / `AuthController` extensible for future OAuth.

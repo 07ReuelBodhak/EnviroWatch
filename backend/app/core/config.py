@@ -36,8 +36,9 @@ class Settings(BaseSettings):
     GROQ_VISION_MODEL: str | None = None
     GROQ_TIMEOUT_SECONDS: float = Field(default=15.0, gt=0)
 
-    # Supabase private storage configuration
-    SUPABASE_SERVICE_ROLE_KEY: SecretStr | None = None
+    # Supabase private storage and client configuration
+    SUPABASE_PUBLISHABLE_KEY: str | None = None
+    SUPABASE_SECRET_KEY: SecretStr | None = None
     SUPABASE_STORAGE_BUCKET: str = "report-media"
     SIGNED_URL_TTL_SECONDS: int = Field(default=120, gt=0)
 

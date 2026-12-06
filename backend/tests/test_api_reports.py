@@ -66,6 +66,9 @@ class FakeRepo:
         self.reports: dict[UUID, dict[str, Any]] = {}
         self.finalized_replays: set[tuple[UUID, str]] = set()
 
+    async def get_profile(self, user_id: UUID) -> dict[str, Any] | None:
+        return self.profiles.get(user_id)
+
     async def upsert_profile(
         self, *, user_id: UUID, username: str, display_name: str | None
     ) -> dict[str, Any]:
@@ -472,3 +475,38 @@ def test_finalize_idempotent_replay_patch_conflict_and_nearby(
     assert nearby.status_code == 200
     assert len(nearby.json()["data"]) == 1
     assert "location_exact" not in nearby.json()["data"][0]
+
+
+def test_get_profile_returns_existing_404_when_absent_and_401_without_jwt() -> None:
+    client, _, _, secret = _build_client()
+    user_id = uuid4()
+    token = _make_jwt(user_id, secret)
+
+    unauth_res = client.get("/api/v1/profile")
+    assert unauth_res.status_code == 401
+    assert unauth_res.json()["error"]["code"] == "AUTH_REQUIRED"
+
+    missing_res = client.get(
+        "/api/v1/profile",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert missing_res.status_code == 404
+    assert missing_res.json()["error"]["code"] == "RESOURCE_NOT_FOUND"
+
+    put_res = client.put(
+        "/api/v1/profile",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"username": "citizen_two", "display_name": "Citizen Two"},
+    )
+    assert put_res.status_code == 200
+
+    get_res = client.get(
+        "/api/v1/profile",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert get_res.status_code == 200
+    body = get_res.json()
+    assert body["user_id"] == str(user_id)
+    assert body["username"] == "citizen_two"
+    assert body["display_name"] == "Citizen Two"
+    assert "created_at" in body

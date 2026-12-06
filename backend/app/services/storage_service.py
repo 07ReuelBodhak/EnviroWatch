@@ -38,8 +38,8 @@ class SupabaseStorageService:
     def _require_config(self) -> tuple[str, str, str]:
         base_url = (self._settings.SUPABASE_URL or "").strip().rstrip("/")
         service_key = (
-            self._settings.SUPABASE_SERVICE_ROLE_KEY.get_secret_value().strip()
-            if self._settings.SUPABASE_SERVICE_ROLE_KEY is not None
+            self._settings.SUPABASE_SECRET_KEY.get_secret_value().strip()
+            if self._settings.SUPABASE_SECRET_KEY is not None
             else ""
         )
         bucket = (self._settings.SUPABASE_STORAGE_BUCKET or "").strip()

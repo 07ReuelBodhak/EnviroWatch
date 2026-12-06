@@ -23,6 +23,7 @@ Allowed codes: `AUTH_REQUIRED` (401), `FORBIDDEN` (403), `RESOURCE_NOT_FOUND` (4
 | Method | Path | Purpose | Auth |
 |---|---|---|---|
 | `GET` | `/health` | Readiness & DB connectivity check | Public (no secrets) |
+| `GET` | `/profile` | Retrieve current user's profile (`200` or `404 RESOURCE_NOT_FOUND`) | Required |
 | `PUT` | `/profile` | Create/update current user's unique `username` & `display_name` | Required |
 | `POST` | `/reports/analyze` | Validate/sanitize uploaded image + run AI analysis (returns draft `report_id` + AI result) | Required |
 | `POST` | `/reports` | Confirm/correct category & description, finalize submission (`idempotency_key`), trigger clustering/risk/alerts | Required |

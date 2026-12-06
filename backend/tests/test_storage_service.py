@@ -10,7 +10,7 @@ from app.services.storage_service import SupabaseStorageService
 
 @pytest.mark.anyio
 async def test_storage_fails_closed_when_unconfigured() -> None:
-    settings = Settings(SUPABASE_URL="https://example.supabase.co", SUPABASE_SERVICE_ROLE_KEY=None)
+    settings = Settings(SUPABASE_URL="https://example.supabase.co", SUPABASE_SECRET_KEY=None)
     service = SupabaseStorageService(settings)
 
     with pytest.raises(AppError) as exc_info:
@@ -35,7 +35,7 @@ async def test_upload_and_signed_url_success_without_secret_leak() -> None:
 
     settings = Settings(
         SUPABASE_URL="https://proj.supabase.co",
-        SUPABASE_SERVICE_ROLE_KEY="super-secret-service-role-key",
+        SUPABASE_SECRET_KEY="super-secret-supabase-key",
         SUPABASE_STORAGE_BUCKET="report-media",
         SIGNED_URL_TTL_SECONDS=120,
     )
@@ -43,7 +43,7 @@ async def test_upload_and_signed_url_success_without_secret_leak() -> None:
 
     path = await service.upload_private_image("/reports/u1/r1.jpg", b"jpeg-bytes", "image/jpeg")
     assert path == "reports/u1/r1.jpg"
-    assert captured_requests[0].headers["authorization"] == "Bearer super-secret-service-role-key"
+    assert captured_requests[0].headers["authorization"] == "Bearer super-secret-supabase-key"
     assert captured_requests[0].headers["content-type"] == "image/jpeg"
 
     signed_url = await service.create_signed_url(path)
@@ -57,7 +57,7 @@ async def test_storage_rejects_path_traversal_and_masks_http_errors() -> None:
 
     settings = Settings(
         SUPABASE_URL="https://proj.supabase.co",
-        SUPABASE_SERVICE_ROLE_KEY="super-secret-service-role-key",
+        SUPABASE_SECRET_KEY="super-secret-supabase-key",
     )
     service = SupabaseStorageService(settings, transport=httpx.MockTransport(handler))
 

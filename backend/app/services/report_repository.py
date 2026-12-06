@@ -62,6 +62,17 @@ class ReportRepository:
     def __init__(self, pool: asyncpg.Pool | None) -> None:
         self._pool = _require_pool(pool)
 
+    async def get_profile(self, user_id: UUID) -> dict[str, Any] | None:
+        """Fetch a user's public-safe profile by user_id, or None if not created yet."""
+        query = """
+            SELECT user_id, username, display_name, created_at
+            FROM public.profiles
+            WHERE user_id = $1
+        """
+        async with self._pool.acquire(timeout=5) as conn:
+            row = await conn.fetchrow(query, user_id)
+        return dict(row) if row is not None else None
+
     async def upsert_profile(
         self,
         *,
