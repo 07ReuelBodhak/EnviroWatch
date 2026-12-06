@@ -8,22 +8,23 @@ Status: **PROPOSED FOR APPROVAL (`ARCH-001`)** — Aligned with `docs/srs.pdf` (
 
 Per official Groq documentation (`console.groq.com/docs/vision`, `console.groq.com/docs/structured-outputs`):
 - **Provider:** Groq Python SDK (`groq`), invoked **server-side only** (`GROQ_API_KEY` never in Flutter).
-- **Candidate Vision Models (configured via env `GROQ_VISION_MODEL`, never hard-coded):**
-  - `meta-llama/llama-4-scout-17b-16e-instruct` (fast multimodal inference)
-  - `meta-llama/llama-4-maverick-17b-128e-instruct` (higher-capacity multimodal reasoning)
-- **Structured Output Mode (`TD-002`):**
-  - Strict JSON Schema mode (`response_format={"type": "json_schema", "json_schema": {..., "strict": true}}`) is supported only on select Groq models.
-  - At implementation/credential verification time, test whether the chosen model supports `strict: true` with multimodal image inputs; otherwise use `strict: false` / `json_object` mode and enforce **strict Pydantic v2 validation** in Python with bounded retry/recoverable `processing_failed` handling (`FR-AI-008`).
+- **Configured Vision Model (`GROQ_VISION_MODEL=qwen/qwen3.8-27b`):** Verified accessible on the project Groq account.
+- **Single-Call Quota Protection:** Exactly one Vision inference call per accepted, non-duplicate image (`max_retries=0`, explicit timeout). The optional second `gpt-oss-120b` rationale call is removed from the MVP workflow; presentation text and risk rationales are generated deterministically in Python (`risk_service.py`).
+- **429 / Quota Handling:** Groq `429` responses respect `Retry-After` headers where available, never auto-retry repeatedly or silently switch models, and return `429 AI_QUOTA_EXHAUSTED`.
+- **Structured Output Mode (`TD-002`):** Uses `response_format={"type": "json_object"}` + strict Pydantic v2 validation (`AIAnalysisResult`) and non-diagnostic guardrail checks in Python, with recoverable `processing_failed` handling (`FR-AI-008`).
 
-## 2. LangGraph `StateGraph` Pipeline
+## 2. LangGraph `StateGraph` Pipeline & Pre-AI Deduplication
 
 ```
 START
-  -> validate_and_sanitize_image   (magic bytes, Pillow decode, max size, strip EXIF GPS)
-  -> call_groq_vision              (base64 data URL, constrained non-diagnostic prompt, timeout)
+  -> validate_and_sanitize_image   (streamed size check, magic bytes, Pillow decode, EXIF orient/strip, color preserved)
+  -> layered_fingerprint_dedup     (original_sha256, canonical_pixel_sha256, pHash, crop-resistant hash; global + exact-geo check; short-lived reservation)
+  -> [if DUPLICATE_REPORT / IMAGE_REUSE_SUSPECTED / POSSIBLE_DUPLICATE] -> 409 controlled response (NO Groq, NO Storage)
+  -> upload_private_storage        (sanitized color bytes -> private report-media bucket, outside DB lock)
+  -> call_groq_vision              (qwen/qwen3.8-27b, 1 call, base64 data URL, no user_description, timeout)
   -> validate_ai_output            (Pydantic v2 schema + forbidden diagnostic-claim check)
   -> [if invalid/unavailable] -> mark_recoverable_failure -> END
-  -> [if valid] -> persist_ai_analysis -> END
+  -> [if valid] -> persist_ai_analysis & image_fingerprints -> END
 ```
 
 And on report submission (`POST /api/v1/reports`):

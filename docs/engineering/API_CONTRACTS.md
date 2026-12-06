@@ -16,7 +16,7 @@ All non-2xx responses return:
   }
 }
 ```
-Allowed codes: `AUTH_REQUIRED` (401), `FORBIDDEN` (403), `RESOURCE_NOT_FOUND` (404), `REPORT_CONFLICT` (409), `IMAGE_TOO_LARGE` (413), `IMAGE_TYPE_UNSUPPORTED` (415), `VALIDATION_ERROR` (422), `LOCATION_UNAVAILABLE` (422), `RATE_LIMITED` (429), `AI_PROVIDER_UNAVAILABLE` (503), `AI_OUTPUT_INVALID` (502), `INTERNAL_ERROR` (500).
+Allowed codes: `AUTH_REQUIRED` (401), `FORBIDDEN` (403), `RESOURCE_NOT_FOUND` (404), `REPORT_CONFLICT` (409), `DUPLICATE_REPORT` (409), `IMAGE_REUSE_SUSPECTED` (409), `POSSIBLE_DUPLICATE` (409), `IMAGE_TOO_LARGE` (413), `IMAGE_TYPE_UNSUPPORTED` (415), `VALIDATION_ERROR` (422), `LOCATION_UNAVAILABLE` (422), `RATE_LIMITED` (429), `AI_QUOTA_EXHAUSTED` (429), `AI_PROVIDER_UNAVAILABLE` (503), `AI_OUTPUT_INVALID` (502), `INTERNAL_ERROR` (500).
 
 ## 2. Endpoints (`/api/v1`)
 
@@ -39,7 +39,8 @@ Allowed codes: `AUTH_REQUIRED` (401), `FORBIDDEN` (403), `RESOURCE_NOT_FOUND` (4
 
 ### 3.1 `POST /api/v1/reports/analyze` (`multipart/form-data`)
 - **Inputs:** `image` (JPEG/PNG/WebP file, magic-byte & Pillow-decodability checked, max size from config), `latitude` (`-90..90`), `longitude` (`-180..180`), `location_source` (`gps` | `manual_approximate`), `location_accuracy_m` (optional), `observed_at` (ISO-8601 UTC), `idempotency_key` (UUID/string).
-- **Behavior:** Strips EXIF GPS, stores sanitized image in private Supabase Storage, creates/reuses draft report (`awaiting_user_review` on success, `processing_failed` on recoverable AI failure), runs `AI_WORKFLOW.md` graph.
+- **Flutter Capture Policy (`TASK-007`):** Production Flutter reporting must use an in-app camera capture interface with preview and direct capture (no gallery picker for public submissions; gallery fixtures allowed only in isolated dev/automated tests). Camera-only UI is not cryptographic proof of liveness; backend never trusts EXIF or client `capture_source` as authenticity proof.
+- **Behavior:** Strips EXIF GPS while preserving color, runs layered duplicate detection (`DUPLICATE_REPORT`, `IMAGE_REUSE_SUSPECTED`, `POSSIBLE_DUPLICATE`) before Groq/Storage, stores sanitized image in private Supabase Storage, creates/reuses draft report (`awaiting_user_review` on success, `processing_failed` on recoverable AI failure), runs `AI_WORKFLOW.md` graph (`qwen/qwen3.8-27b`, 1 call).
 - **Response (`200 OK`):**
 ```json
 {

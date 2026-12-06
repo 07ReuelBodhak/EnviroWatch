@@ -20,7 +20,7 @@
 | TASK-002 | FastAPI modular-monolith scaffold, centralized config, JWT auth boundary & `/api/v1/health` | fastapi-backend | APPROVED | Implemented in `backend/`; 11/11 pytest tests passed; QA PASS; User APPROVED (2026-12-06) |
 | TASK-003 | Database Foundation: PostgreSQL/PostGIS migrations, RLS, and `asyncpg` connectivity | database-engineer / fastapi-backend | APPROVED | Migrations, RLS, `db.py`, and health readiness implemented; 15/15 pytest tests passed; QA PASS; User APPROVED (2026-12-06) |
 | TASK-004 | Deterministic Geo-Privacy, Clustering, Risk-Priority & Alert Rules + `0003` Migration | database-engineer / fastapi-backend | APPROVED | `0003` migration + services + tests implemented; 42/42 pytest tests passed; QA PASS; security review PASS; User APPROVED (2026-12-06) |
-| TASK-005 | Backend AI Workflow (Groq Vision + LangGraph), Image Sanitization/Storage & `/api/v1` End-to-End Endpoints | ai-workflow / fastapi-backend | PLANNED | Planning-only proposal & risk review in progress; awaiting user approval for plan, mitigations, packages, and credentials |
+| TASK-005 | Backend AI Workflow (`qwen/qwen3.8-27b` + LangGraph), Image Deduplication/Storage & `/api/v1` End-to-End Endpoints | database-engineer / ai-workflow / fastapi-backend | HUMAN_REVIEW | `0004` migration, `backend/app/ai/`, `storage_service.py`, `report_repository.py`, & `/api/v1` routes implemented; 66/66 pytest passed; QA PASS; pre-push security review PASS |
 
 No product feature implementation (Flutter, FastAPI, database, AI) begins until architecture/contracts are approved and pre-implementation `risk-reviewer` checks complete.
 

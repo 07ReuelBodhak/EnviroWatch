@@ -30,10 +30,26 @@ class Settings(BaseSettings):
     # Optional database configuration (Supavisor transaction pooler or direct Postgres)
     DATABASE_URL: SecretStr | None = None
 
-    # Optional AI provider configuration (unused in TASK-002/003)
+    # Optional AI provider configuration
     GROQ_API_KEY: SecretStr | None = None
     GROQ_MODEL: str | None = None
     GROQ_VISION_MODEL: str | None = None
+    GROQ_TIMEOUT_SECONDS: float = Field(default=15.0, gt=0)
+
+    # Supabase private storage configuration
+    SUPABASE_SERVICE_ROLE_KEY: SecretStr | None = None
+    SUPABASE_STORAGE_BUCKET: str = "report-media"
+    SIGNED_URL_TTL_SECONDS: int = Field(default=120, gt=0)
+
+    # Map viewport, duplicate detection, and rate-limiting bounds
+    MAX_MAP_SPAN_DEGREES: float = Field(default=10.0, gt=0)
+    DUPLICATE_SAME_LOCATION_RADIUS_M: float = Field(default=150.0, gt=0)
+    DUPLICATE_DISTANT_LOCATION_MIN_M: float = Field(default=1000.0, gt=0)
+    DUPLICATE_WINDOW_DAYS: int = Field(default=30, gt=0)
+    PHASH_EXACT_MAX_DISTANCE: int = Field(default=4, ge=0)
+    PHASH_POSSIBLE_MAX_DISTANCE: int = Field(default=8, ge=0)
+    ANALYZE_USER_RATE_LIMIT_PER_HOUR: int = Field(default=20, gt=0)
+    FINGERPRINT_RESERVATION_TTL_SECONDS: int = Field(default=60, gt=0)
 
 
 @lru_cache(maxsize=1)

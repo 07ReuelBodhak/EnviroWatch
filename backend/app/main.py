@@ -8,6 +8,7 @@ import asyncpg
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from app.api.v1 import api_v1_router
 from app.core.config import Settings, get_settings
 from app.core.db import check_db_connectivity, close_db_pool, create_db_pool
 from app.core.errors import register_error_handlers
@@ -45,6 +46,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.db_configured = False
     app.state.db_pool = None
     register_error_handlers(app)
+    app.include_router(api_v1_router)
 
     @app.get("/api/v1/health", response_model=None)
     async def health_check(request: Request) -> dict[str, str] | JSONResponse:

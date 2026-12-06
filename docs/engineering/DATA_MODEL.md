@@ -125,6 +125,18 @@ Status: **PROPOSED FOR APPROVAL (`ARCH-001`)** — Aligned with `docs/srs.pdf` (
 - `actor_id` (`uuid`, nullable)
 - `created_at` (`timestamptz`, `NOT NULL`, default `now()`)
 
+### 2.9 `image_fingerprints` & `image_fingerprint_reservations` (`0004_image_fingerprints.sql`)
+- **`image_fingerprints`:**
+  - `id` (`uuid`, PK, default `extensions.gen_random_uuid()`)
+  - `report_id` (`uuid`, `UNIQUE`, `NOT NULL`, references `reports(id) ON DELETE CASCADE`)
+  - `user_id` (`uuid`, `NOT NULL`, references `profiles(user_id) ON DELETE RESTRICT`)
+  - `original_sha256` (`text`, `NOT NULL`), `canonical_pixel_sha256` (`text`, `NOT NULL`), `phash` (`text`, `NOT NULL`), `crop_resistant_hash` (`text`, nullable)
+  - `location_exact` (`extensions.geography(Point, 4326)`, `NOT NULL`) — private exact location for same-location vs cross-location reuse checks
+  - `created_at` (`timestamptz`, `NOT NULL`, default `now()`)
+  - *Policy:* Default-deny RLS; no global `UNIQUE` on `original_sha256` or `canonical_pixel_sha256` so cross-location reuse can be detected and surfaced.
+- **`image_fingerprint_reservations`:**
+  - `fingerprint_key` (`text`, PK), `user_id` (`uuid`, `NOT NULL`, references `profiles(user_id) ON DELETE CASCADE`), `expires_at` (`timestamptz`, `NOT NULL`), `created_at` (`timestamptz`, `NOT NULL`, default `now()`) — short-lived concurrency guard released outside Groq/Storage calls; default-deny RLS.
+
 ## 3. Row-Level Security (RLS) & Storage Policy
 
 - All report, cluster, assessment, and alert operations go through FastAPI (using server-side DB credentials).

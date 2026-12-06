@@ -5,3 +5,11 @@ PyJWT[crypto]==2.15.1
 asyncpg==0.32.0
 pytest==9.2.0
 httpx==0.29.0
+groq==1.7.0
+langgraph==1.2.25
+pillow==13.0.0
+python-multipart==0.0.34
+imagehash==4.3.2
+numpy==2.5.5
+scipy==1.18.1
+pywavelets==1.10.0
