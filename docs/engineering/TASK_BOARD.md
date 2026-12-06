@@ -10,6 +10,7 @@
 | BOOT-004 | Establish effort selection for native child agents and UI sessions | Project Orchestrator | BLOCKED | Orchestrator delegation configured; installed native invoke_subagent still has no verified per-child LOW effort control |
 | BOOT-005 | Configure least-privilege tools for each custom agent | Project Orchestrator | SELF_TESTED | All eight agent frontmatter files now declare role-specific tools; agy agents lists them; live tool invocation remains unverified |
 | BOOT-006 | Configure Git ignores for local secrets and generated artifacts | Project Orchestrator | SELF_TESTED | `.env` and populated `.env.example` ignored; local renders and bootstrap report ignored; no files staged, committed, or pushed |
+| BOOT-007 | Adopt Ponytail coding skill for minimal complete implementations | Project Orchestrator | SELF_TESTED | Adapted skill and MIT license added; referenced by orchestrator and four implementation specialists; no comparative benchmark run |
 
 ## Upcoming Planned Work (Pending Approval)
 
@@ -18,10 +19,13 @@
 | ARCH-001 | Draft and reconcile MVP Architecture, Data Model, API Contracts, and AI Workflow | Project Orchestrator | APPROVED | Drafted ARCHITECTURE.md, DATA_MODEL.md, API_CONTRACTS.md, AI_WORKFLOW.md; QA PASS; User APPROVED (2026-12-06) |
 | TASK-002 | FastAPI modular-monolith scaffold, centralized config, JWT auth boundary & `/api/v1/health` | fastapi-backend | APPROVED | Implemented in `backend/`; 11/11 pytest tests passed; QA PASS; User APPROVED (2026-12-06) |
 | TASK-003 | Database Foundation: PostgreSQL/PostGIS migrations, RLS, and `asyncpg` connectivity | database-engineer / fastapi-backend | APPROVED | Migrations, RLS, `db.py`, and health readiness implemented; 15/15 pytest tests passed; QA PASS; User APPROVED (2026-12-06) |
+| TASK-004 | Deterministic Geo-Privacy, Clustering, Risk-Priority & Alert Rules + `0003` Migration | database-engineer / fastapi-backend | APPROVED | `0003` migration + services + tests implemented; 42/42 pytest tests passed; QA PASS; security review PASS; User APPROVED (2026-12-06) |
+| TASK-005 | Backend AI Workflow (Groq Vision + LangGraph), Image Sanitization/Storage & `/api/v1` End-to-End Endpoints | ai-workflow / fastapi-backend | PLANNED | Planning-only proposal & risk review in progress; awaiting user approval for plan, mitigations, packages, and credentials |
 
 No product feature implementation (Flutter, FastAPI, database, AI) begins until architecture/contracts are approved and pre-implementation `risk-reviewer` checks complete.
 
 Allowed statuses: PLANNED, READY, IN_PROGRESS, SELF_TESTED, QA_REVIEW, HUMAN_REVIEW, CHANGES_REQUESTED, APPROVED, BLOCKED.
+
 
 
 

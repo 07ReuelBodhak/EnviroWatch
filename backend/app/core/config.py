@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     CLUSTER_WINDOW_HOURS: int = Field(default=48, gt=0)
     HOTSPOT_MIN_REPORTS: int = Field(default=3, gt=0)
     HOTSPOT_MIN_DISTINCT_USERS: int = Field(default=2, gt=0)
+    PUBLIC_LOCATION_GRID_METRES: int = Field(default=200, gt=0)  # initial configurable value, not a guaranteed privacy boundary
+    ALERT_SUPPRESSION_HOURS: int = Field(default=24, gt=0)
     MAX_IMAGE_SIZE_BYTES: int = Field(default=5_242_880, gt=0)
 
     # Supabase Auth configuration (optional at boot so /health works without .env)
