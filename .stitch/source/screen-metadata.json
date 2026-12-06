@@ -1,0 +1,301 @@
+{
+  "project": {
+    "name": "projects/2444970936281180847",
+    "title": "EnviroWatch Mobile App Design",
+    "deviceType": "MOBILE",
+    "designTheme": {
+      "colorMode": "LIGHT",
+      "font": "PLUS_JAKARTA_SANS",
+      "roundness": "ROUND_EIGHT",
+      "customColor": "#546b41",
+      "headlineFont": "PLUS_JAKARTA_SANS",
+      "bodyFont": "PLUS_JAKARTA_SANS",
+      "labelFont": "PLUS_JAKARTA_SANS",
+      "namedColors": {
+        "primary_fixed": "#d0ebb7",
+        "secondary_fixed": "#d5eab2",
+        "surface_container": "#f4ede1",
+        "primary": "#3d532b",
+        "surface_bright": "#fff9ef",
+        "on_secondary_container": "#586a3e",
+        "on_error": "#ffffff",
+        "primary_container": "#546b41",
+        "error_container": "#ffdad6",
+        "on_tertiary_container": "#f1e0bf",
+        "secondary_fixed_dim": "#b9ce98",
+        "surface_container_highest": "#e8e2d6",
+        "outline_variant": "#c4c8bb",
+        "on_primary_fixed_variant": "#374d26",
+        "secondary_container": "#d5eab2",
+        "surface_variant": "#e8e2d6",
+        "on_tertiary_fixed_variant": "#50462d",
+        "secondary": "#526438",
+        "tertiary": "#564b33",
+        "tertiary_fixed": "#f1e1c0",
+        "background": "#fff9ef",
+        "inverse_primary": "#b5cf9c",
+        "on_primary_container": "#d0ebb6",
+        "on_secondary": "#ffffff",
+        "primary_fixed_dim": "#b5cf9c",
+        "surface_container_low": "#faf3e7",
+        "outline": "#74796e",
+        "surface_dim": "#e0d9ce",
+        "on_tertiary_fixed": "#231b06",
+        "on_surface": "#1e1b14",
+        "error": "#ba1a1a",
+        "on_error_container": "#93000a",
+        "on_secondary_fixed_variant": "#3b4c23",
+        "surface_container_high": "#eee7dc",
+        "on_background": "#1e1b14",
+        "on_tertiary": "#ffffff",
+        "on_primary_fixed": "#0d2001",
+        "on_secondary_fixed": "#111f00",
+        "on_primary": "#ffffff",
+        "tertiary_container": "#6f6349",
+        "inverse_surface": "#333028",
+        "surface_tint": "#4e653c",
+        "tertiary_fixed_dim": "#d5c5a5",
+        "inverse_on_surface": "#f7f0e4",
+        "surface_container_lowest": "#ffffff",
+        "surface": "#fff9ef",
+        "on_surface_variant": "#44483f"
+      },
+      "designMd": "---\nname: EnviroWatch\ncolors:\n  surface: '#fff9ef'\n  surface-dim: '#e0d9ce'\n  surface-bright: '#fff9ef'\n  surface-container-lowest: '#ffffff'\n  surface-container-low: '#faf3e7'\n  surface-container: '#f4ede1'\n  surface-container-high: '#eee7dc'\n  surface-container-highest: '#e8e2d6'\n  on-surface: '#1e1b14'\n  on-surface-variant: '#44483f'\n  inverse-surface: '#333028'\n  inverse-on-surface: '#f7f0e4'\n  outline: '#74796e'\n  outline-variant: '#c4c8bb'\n  surface-tint: '#4e653c'\n  primary: '#3d532b'\n  on-primary: '#ffffff'\n  primary-container: '#546b41'\n  on-primary-container: '#d0ebb6'\n  inverse-primary: '#b5cf9c'\n  secondary: '#526438'\n  on-secondary: '#ffffff'\n  secondary-container: '#d5eab2'\n  on-secondary-container: '#586a3e'\n  tertiary: '#564b33'\n  on-tertiary: '#ffffff'\n  tertiary-container: '#6f6349'\n  on-tertiary-container: '#f1e0bf'\n  error: '#ba1a1a'\n  on-error: '#ffffff'\n  error-container: '#ffdad6'\n  on-error-container: '#93000a'\n  primary-fixed: '#d0ebb7'\n  primary-fixed-dim: '#b5cf9c'\n  on-primary-fixed: '#0d2001'\n  on-primary-fixed-variant: '#374d26'\n  secondary-fixed: '#d5eab2'\n  secondary-fixed-dim: '#b9ce98'\n  on-secondary-fixed: '#111f00'\n  on-secondary-fixed-variant: '#3b4c23'\n  tertiary-fixed: '#f1e1c0'\n  tertiary-fixed-dim: '#d5c5a5'\n  on-tertiary-fixed: '#231b06'\n  on-tertiary-fixed-variant: '#50462d'\n  background: '#fff9ef'\n  on-background: '#1e1b14'\n  surface-variant: '#e8e2d6'\ntypography:\n  display-stat:\n    fontFamily: Plus Jakarta Sans\n    fontSize: 36px\n    fontWeight: '700'\n    lineHeight: 42px\n    letterSpacing: -0.02em\n  headline-lg:\n    fontFamily: Plus Jakarta Sans\n    fontSize: 28px\n    fontWeight: '700'\n    lineHeight: 34px\n    letterSpacing: -0.02em\n  headline-md:\n    fontFamily: Plus Jakarta Sans\n    fontSize: 22px\n    fontWeight: '600'\n    lineHeight: 28px\n    letterSpacing: -0.01em\n  headline-sm:\n    fontFamily: Plus Jakarta Sans\n    fontSize: 18px\n    fontWeight: '600'\n    lineHeight: 24px\n    letterSpacing: -0.01em\n  body-lg:\n    fontFamily: Plus Jakarta Sans\n    fontSize: 16px\n    fontWeight: '400'\n    lineHeight: 24px\n  body-md:\n    fontFamily: Plus Jakarta Sans\n    fontSize: 14px\n    fontWeight: '400'\n    lineHeight: 20px\n  body-sm:\n    fontFamily: Plus Jakarta Sans\n    fontSize: 12px\n    fontWeight: '400'\n    lineHeight: 16px\n  label-lg:\n    fontFamily: Plus Jakarta Sans\n    fontSize: 14px\n    fontWeight: '600'\n    lineHeight: 20px\n    letterSpacing: 0.01em\n  label-md:\n    fontFamily: Plus Jakarta Sans\n    fontSize: 12px\n    fontWeight: '600'\n    lineHeight: 16px\n    letterSpacing: 0.02em\n  label-sm:\n    fontFamily: Plus Jakarta Sans\n    fontSize: 11px\n    fontWeight: '500'\n    lineHeight: 14px\n    letterSpacing: 0.02em\nrounded:\n  sm: 0.25rem\n  DEFAULT: 0.5rem\n  md: 0.75rem\n  lg: 1rem\n  xl: 1.5rem\n  full: 9999px\nspacing:\n  gutter: 1rem\n  margin: 1rem\n  space-xs: 0.25rem\n  space-sm: 0.5rem\n  space-md: 1rem\n  space-lg: 1.5rem\n  space-xl: 2rem\n---\n\n## Brand & Style\n\nThis design system establishes a calm, authoritative, and organic visual language for an Android-first environmental health monitoring application. Targeting health-conscious individuals, families, and outdoor enthusiasts, the interface translates complex environmental metrics\u2014such as air quality, UV exposure, pollen counts, and water safety\u2014into clear, actionable insights without inducing alarm.\n\nThe aesthetic blends **Minimalism** with **Corporate / Modern** precision, drawing inspiration from Linear's crisp structural hierarchy, Airbnb's warm approachability, and Arc's refined surface layering. Generous breathing room, soft natural tones, and restrained 1px borders replace heavy visual noise, creating an experience that feels grounded, trustworthy, and effortless to scan.\n\n## Colors\n\nThe palette is anchored in a **light** color mode that pairs warm, organic neutrals with grounded botanical greens.\n\n- **Primary (`#546B41` Deep Olive):** Reserved for primary action buttons, active navigation states, brand marks, and key section headings.\n- **Secondary (`#99AD7A` Sage Green):** Used for secondary actions, selected filter states, progress indicators, and low-priority environmental status badges.\n- **Tertiary (`#DCCCAC` Warm Sand):** Applied to supporting cards, subtle section backgrounds, and secondary data callouts.\n- **Background & Surfaces:** The main canvas uses Soft Cream (`#FFF8EC`), while elevated cards and primary content containers sit on Pure White (`#FFFFFF`) framed by subtle `#E7E5DB` borders.\n- **Typography & States:** Primary text uses deep forest charcoal (`#29332A`), secondary and supporting copy uses muted moss (`#747D70`), and disabled states use `#D9DDD3`.\n- **Semantic Risk & Status:** Environmental risk levels and system feedback are communicated through restrained, natural tones:\n  - **Low Priority:** `#99AD7A` (Sage Green)\n  - **Moderate Priority:** `#D99B45` (Amber)\n  - **High Priority:** `#C45E50` (Muted Coral Red)\n  - **Informational:** `#648A99` (Slate Blue)\n  - **Success:** `#547B4E` (Forest Green)\n\n## Typography\n\n**Plus Jakarta Sans** serves as the sole typeface across the entire interface, providing a welcoming, geometric clarity that remains highly legible on mobile screens.\n\n- **Page Titles & Headlines:** Use `headline-lg` (28px) for top-level screen titles and `headline-md` (22px) or `headline-sm` (18px) for card headers and section dividers.\n- **Statistics & Metrics:** Environmental readings (e.g., AQI scores, pollen indices) use `display-stat` (36px, Bold) with tight tracking (`-0.02em`) and tabular numerals to prevent layout shift during live updates.\n- **Body & Captions:** Standard reading copy uses `body-lg` (16px) or `body-md` (14px), while timestamps, sensor metadata, and axis labels use `body-sm` (12px).\n- **Interactive Labels:** Buttons, navigation tabs, and status badges rely on `label-lg` through `label-sm` with medium-to-semibold weights for immediate scannability.\n\n## Layout & Spacing\n\nThe layout is built on a **fluid 4-column mobile grid** tailored for an Android-first viewport (393\u00d7852px) with a strict **8-point spacing rhythm**.\n\n- **Grid & Margins:** Outer screen margins and column gutters are set to `1rem` (16px), ensuring balanced alignment and comfortable thumb-reach zones.\n- **Spacing Scale:**\n  - `space-xs` (4px): Tight inline gaps between icons and micro-labels.\n  - `space-sm` (8px): Compact element spacing, badge padding, and stacked list item gaps.\n  - `space-md` (16px): Standard internal card padding and vertical rhythm between related blocks.\n  - `space-lg` (24px): Separation between distinct content sections.\n  - `space-xl` (32px): Major structural breaks and top-level header breathing room.\n- **Adaptation:** On wider tablet or foldable viewports, the grid expands to 8 or 12 columns with `1.5rem` (24px) outer margins, allowing environmental metric cards to reflow into multi-column dashboards without stretching line lengths.\n\n## Elevation & Depth\n\nHierarchy is achieved through **low-contrast outlines** and **tonal surface contrast** rather than heavy drop shadows.\n\n- **Surface Contrast:** Pure White (`#FFFFFF`) cards sit directly on the Soft Cream (`#FFF8EC`) canvas, creating natural separation. Supporting or secondary sections use Warm Sand (`#DCCCAC`) at full or subtle opacity to group related context.\n- **Crisp Borders:** Elevated cards, input fields, and interactive containers are defined by a clean `1px` solid border in `#E7E5DB`.\n- **Restrained Shadows:** Drop shadows are omitted on standard cards. When floating elements\u2014such as bottom sheets, modal dialogs, or sticky action bars\u2014require additional separation, use an extra-diffused ambient shadow (`0 8px 24px rgba(41, 51, 42, 0.06)`) paired with the `#E7E5DB` border.\n\n## Shapes\n\nThe shape language is **rounded** and organic, softening technical environmental data into approachable, tactile containers:\n\n- **Small Controls (8px / `0.5rem`):** Checkboxes, small icon buttons, and compact status badges.\n- **Inputs & Buttons (10\u201312px):** Text fields, search bars, and primary/secondary action buttons.\n- **Cards & Containers (12\u201316px / `1rem`):** Environmental metric cards, alert banners, and list containers.\n- **Bottom Sheets & Modals (20\u201324px / `1.5rem`):** Top corners of Android bottom sheets and full-width modal overlays.\n\n## Components\n\nAll components pair **Lucide-style clean line icons** (1.5px\u20132px stroke weight) with the `#E7E5DB` border system and Plus Jakarta Sans typography.\n\n- **Buttons:** Primary buttons use Deep Olive (`#546B41`) fills with Pure White (`#FFFFFF`) text and `12px` corner radius. Secondary buttons use Sage Green (`#99AD7A`) or transparent fills with a `1px` `#E7E5DB` border and `#29332A` text.\n- **Chips & Status Badges:** Compact pill or `8px`-rounded containers displaying risk levels. Use semantic background tints (e.g., `#99AD7A` at 15% opacity with `#546B41` text for Low Priority; `#D99B45` at 15% opacity for Moderate; `#C45E50` at 15% opacity for High).\n- **Cards:** Pure White (`#FFFFFF`) background, `1px` `#E7E5DB` border, `16px` corner radius, and `16px` (`space-md`) internal padding.\n- **Input Fields:** `10\u201312px` corner radius, Pure White (`#FFFFFF`) background, `1px` `#E7E5DB` border, transitioning to Deep Olive (`#546B41`) on focus.\n- **Lists:** Clean vertical rows separated by `1px` `#E7E5DB` dividers or `8px` (`space-sm`) gaps, with leading Lucide icons and trailing metric values.\n- **Checkboxes & Radio Buttons:** `8px` roundedness on checkboxes; Deep Olive (`#546B41`) active fill with Pure White checkmark/dot, and `#E7E5DB` border when unselected.\n- **Environmental Gauge & Trend Sparklines:** Minimalist linear or radial progress indicators using Sage Green (`#99AD7A`) for safe ranges, transitioning to Amber (`#D99B45`) or Muted Coral Red (`#C45E50`) as thresholds rise.",
+      "colorVariant": "FIDELITY",
+      "overridePrimaryColor": "#546b41",
+      "overrideSecondaryColor": "#99ad7a",
+      "overrideTertiaryColor": "#dcccac",
+      "overrideNeutralColor": "#fff8ec",
+      "spacingScale": 2,
+      "typography": {
+        "headline-sm": {
+          "fontFamily": "Plus Jakarta Sans",
+          "fontSize": "18px",
+          "fontWeight": "600",
+          "lineHeight": "24px",
+          "letterSpacing": "-0.01em"
+        },
+        "body-lg": {
+          "fontFamily": "Plus Jakarta Sans",
+          "fontSize": "16px",
+          "fontWeight": "400",
+          "lineHeight": "24px"
+        },
+        "body-md": {
+          "fontFamily": "Plus Jakarta Sans",
+          "fontSize": "14px",
+          "fontWeight": "400",
+          "lineHeight": "20px"
+        },
+        "display-stat": {
+          "fontFamily": "Plus Jakarta Sans",
+          "fontSize": "36px",
+          "fontWeight": "700",
+          "lineHeight": "42px",
+          "letterSpacing": "-0.02em"
+        },
+        "headline-lg": {
+          "fontFamily": "Plus Jakarta Sans",
+          "fontSize": "28px",
+          "fontWeight": "700",
+          "lineHeight": "34px",
+          "letterSpacing": "-0.02em"
+        },
+        "label-lg": {
+          "fontFamily": "Plus Jakarta Sans",
+          "fontSize": "14px",
+          "fontWeight": "600",
+          "lineHeight": "20px",
+          "letterSpacing": "0.01em"
+        },
+        "headline-md": {
+          "fontFamily": "Plus Jakarta Sans",
+          "fontSize": "22px",
+          "fontWeight": "600",
+          "lineHeight": "28px",
+          "letterSpacing": "-0.01em"
+        },
+        "body-sm": {
+          "fontFamily": "Plus Jakarta Sans",
+          "fontSize": "12px",
+          "fontWeight": "400",
+          "lineHeight": "16px"
+        },
+        "label-md": {
+          "fontFamily": "Plus Jakarta Sans",
+          "fontSize": "12px",
+          "fontWeight": "600",
+          "lineHeight": "16px",
+          "letterSpacing": "0.02em"
+        },
+        "label-sm": {
+          "fontFamily": "Plus Jakarta Sans",
+          "fontSize": "11px",
+          "fontWeight": "500",
+          "lineHeight": "14px",
+          "letterSpacing": "0.02em"
+        }
+      },
+      "spacing": {
+        "space-sm": "0.5rem",
+        "margin": "1rem",
+        "gutter": "1rem",
+        "space-xl": "2rem",
+        "space-lg": "1.5rem",
+        "space-md": "1rem",
+        "space-xs": "0.25rem"
+      },
+      "headlineFontFamily": "Plus Jakarta Sans",
+      "bodyFontFamily": "Plus Jakarta Sans",
+      "labelFontFamily": "Plus Jakarta Sans"
+    },
+    "screenCount": 19,
+    "screens": [
+      {
+        "id": "010ed13345d34d5a9874c41d7d77df73",
+        "label": "Profile & Settings",
+        "width": 390,
+        "height": 1211,
+        "mvpIncluded": true
+      },
+      {
+        "id": "012bb4198d2243739a34b00862cd4cd5",
+        "label": "Onboarding 1 - Your Environment Matters",
+        "width": 390,
+        "height": 884,
+        "mvpIncluded": true
+      },
+      {
+        "id": "1f33bdd839ee4d6190d4549e0430ce8e",
+        "label": "Hotspot Intelligence",
+        "width": 390,
+        "height": 1173,
+        "mvpIncluded": true
+      },
+      {
+        "id": "24439f8004c64970aa68cc17ee17c497",
+        "label": "Rewards & Community Contribution",
+        "width": 390,
+        "height": 1836,
+        "mvpIncluded": false
+      },
+      {
+        "id": "32b8be354a2b4ebebbb911622bacc3fd",
+        "label": "Notification Centre",
+        "width": 390,
+        "height": 884,
+        "mvpIncluded": true
+      },
+      {
+        "id": "377d18a0eec640c899dd2f4ec1b2775f",
+        "label": "AI Analysis Results & Submit",
+        "width": 390,
+        "height": 906,
+        "mvpIncluded": true
+      },
+      {
+        "id": "53fe60058a7c4f5394d2da67f15353ad",
+        "label": "AI Analysis Progress",
+        "width": 390,
+        "height": 884,
+        "mvpIncluded": true
+      },
+      {
+        "id": "7ebc5f9cfcea42d596b32a6ad1528a40",
+        "label": "Home Screen",
+        "width": 390,
+        "height": 884,
+        "mvpIncluded": true
+      },
+      {
+        "id": "88960cd789bf46209e67bed1026b02ea",
+        "label": "Report Environmental Issue",
+        "width": 390,
+        "height": 884,
+        "mvpIncluded": true
+      },
+      {
+        "id": "8a23140ddfe24043a464bbadd950a6a3",
+        "label": "EnviroWatch Primary Logo",
+        "width": 512,
+        "height": 512,
+        "mvpIncluded": true
+      },
+      {
+        "id": "91b3f6b5b7494e90960ff2494c884cd9",
+        "label": "Location Permission Intro",
+        "width": 390,
+        "height": 884,
+        "mvpIncluded": true
+      },
+      {
+        "id": "94a62ea4b12445d88e490e71f1206c4c",
+        "label": "Splash Screen",
+        "width": 390,
+        "height": 884,
+        "mvpIncluded": true
+      },
+      {
+        "id": "assets_f39be943d1e245c2b8e0dc27e1a5b4bb",
+        "label": null,
+        "width": 960,
+        "height": 540,
+        "mvpIncluded": true
+      },
+      {
+        "id": "b25eca210b214f44a093079b88f5c5eb",
+        "label": "Onboarding 2 - Understand Your Surroundings",
+        "width": 390,
+        "height": 884,
+        "mvpIncluded": true
+      },
+      {
+        "id": "bab05f8e15de470ba29245174362a4c3",
+        "label": "Onboarding 3 - Every Contribution Counts",
+        "width": 390,
+        "height": 884,
+        "mvpIncluded": true
+      },
+      {
+        "id": "c835f1275d344b39b8462553e2db9257",
+        "label": "Sign Up Screen",
+        "width": 390,
+        "height": 884,
+        "mvpIncluded": true
+      },
+      {
+        "id": "d45901c09f2f41698b2f61158b052477",
+        "label": "Incident Details",
+        "width": 390,
+        "height": 1378,
+        "mvpIncluded": true
+      },
+      {
+        "id": "d9a0fbd7fdc747bc86daba90a2c37c98",
+        "label": "Interactive Environmental Map",
+        "width": 390,
+        "height": 884,
+        "mvpIncluded": true
+      },
+      {
+        "id": "f8016d29e1624d7cbadbcd20c2202f9e",
+        "label": "Report Confirmation",
+        "width": 390,
+        "height": 884,
+        "mvpIncluded": true
+      }
+    ]
+  },
+  "approvedBaselineScreen": {
+    "name": "projects/2444970936281180847/screens/377d18a0eec640c899dd2f4ec1b2775f",
+    "id": "377d18a0eec640c899dd2f4ec1b2775f",
+    "title": "AI Analysis Results & Submit",
+    "width": 780,
+    "height": 1816,
+    "deviceType": "MOBILE",
+    "screenType": "DESIGN",
+    "imageMetadata": {
+      "mimeType": "image/png"
+    }
+  }
+}

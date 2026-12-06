@@ -1,0 +1,29 @@
+# Task Board
+
+## Bootstrap & Readiness Tasks
+
+| ID | Title | Owner | Status | Dependency / evidence |
+|---|---|---|---|---|
+| BOOT-001 | Provide and analyze SRS baseline with related approved decisions | Project Orchestrator | SELF_TESTED | docs/srs.pdf reviewed; separate traceability analysis completed; source unchanged |
+| BOOT-002 / TASK-001 | Retrieve approved Stitch project/screen assets and populate DESIGN_TOKENS.md | Project Orchestrator | APPROVED | Live `stitch` MCP retrieval completed (`2444970936281180847`, `377d18a0eec640c899dd2f4ec1b2775f`); HTML/PNG/JSON saved in `.stitch/source/`; tokens in `DESIGN_TOKENS.md`; decisions D-006..D-009 recorded; QA PASS; User APPROVED |
+| BOOT-003 | Verify Antigravity agent discovery and effort dispatch | Project Orchestrator | SELF_TESTED | Eight agent definitions present; primary discovery and fixed model/effort preview mappings checked; native implementation subagent effort remains unverified |
+| BOOT-004 | Establish effort selection for native child agents and UI sessions | Project Orchestrator | BLOCKED | Orchestrator delegation configured; installed native invoke_subagent still has no verified per-child LOW effort control |
+| BOOT-005 | Configure least-privilege tools for each custom agent | Project Orchestrator | SELF_TESTED | All eight agent frontmatter files now declare role-specific tools; agy agents lists them; live tool invocation remains unverified |
+| BOOT-006 | Configure Git ignores for local secrets and generated artifacts | Project Orchestrator | SELF_TESTED | `.env` and populated `.env.example` ignored; local renders and bootstrap report ignored; no files staged, committed, or pushed |
+
+## Upcoming Planned Work (Pending Approval)
+
+| ID | Title | Owner | Status | Dependency / evidence |
+|---|---|---|---|---|
+| ARCH-001 | Draft and reconcile MVP Architecture, Data Model, API Contracts, and AI Workflow | Project Orchestrator | APPROVED | Drafted ARCHITECTURE.md, DATA_MODEL.md, API_CONTRACTS.md, AI_WORKFLOW.md; QA PASS; User APPROVED (2026-12-06) |
+| TASK-002 | FastAPI modular-monolith scaffold, centralized config, JWT auth boundary & `/api/v1/health` | fastapi-backend | APPROVED | Implemented in `backend/`; 11/11 pytest tests passed; QA PASS; User APPROVED (2026-12-06) |
+| TASK-003 | Database Foundation: PostgreSQL/PostGIS migrations, RLS, and `asyncpg` connectivity | database-engineer / fastapi-backend | APPROVED | Migrations, RLS, `db.py`, and health readiness implemented; 15/15 pytest tests passed; QA PASS; User APPROVED (2026-12-06) |
+
+No product feature implementation (Flutter, FastAPI, database, AI) begins until architecture/contracts are approved and pre-implementation `risk-reviewer` checks complete.
+
+Allowed statuses: PLANNED, READY, IN_PROGRESS, SELF_TESTED, QA_REVIEW, HUMAN_REVIEW, CHANGES_REQUESTED, APPROVED, BLOCKED.
+
+
+
+
+

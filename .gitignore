@@ -1,24 +1,41 @@
-# Agent / AI workspace
-.agent/
-
-# Environment variables & keys
+# Local credentials and environment files (including populated examples until sanitized)
 .env
 .env.*
 *.pem
 *.key
 secrets/
 
-# Dependencies & build artifacts
-node_modules/
-__pycache__/
-*.pyc
+# Python environments, caches, and generated test output
 .venv/
 venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.coverage
+coverage.xml
+htmlcov/
+
+# Build output
+node_modules/
 dist/
 build/
 
-# OS & editor files
+# Local scratch files and generated reports
+/tmp/
+/temp/
+/reports/
+/test-results/
+/playwright-report/
+/allure-results/
+*.log
+/docs/engineering/BOOTSTRAP_REPORT.md
+
+# OS and editor files
 .DS_Store
 Thumbs.db
 .vscode/
 .idea/
+

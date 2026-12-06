@@ -1,0 +1,29 @@
+# Task Template
+
+- ID:
+- Title:
+- Source references: SRS requirement IDs/pages, user-approved decisions, approved design, accepted contract
+- Scope:
+- Out of scope:
+- Accountable Antigravity specialist:
+- Dependencies:
+- Expected files:
+- API/data/AI contracts:
+- Simplicity review:
+  - Simplest viable approach:
+  - Existing functionality reused:
+  - New dependency needed and approval:
+  - Why this approach:
+  - Unavoidable complexity:
+- Pre-implementation stress review (MEDIUM):
+  - Findings/evidence:
+  - Severity and likelihood:
+  - Smallest proposed mitigation:
+  - Trade-offs and acceptance criteria:
+  - User decision: approved / declined / blocked
+- Acceptance criteria:
+- Self-test commands and evidence:
+- Independent QA, including relevant boundaries/failure/load checks:
+- Accepted residual risks:
+- Completion evidence:
+- Status:
