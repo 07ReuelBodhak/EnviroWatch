@@ -20,3 +20,6 @@ For EnviroWatch implementation, project-orchestrator is the primary agent. Imple
 When a feature requires both Flutter UI and FastAPI changes, settle the API contract first and split work into non-overlapping frontend and backend tickets. If the tickets can proceed independently, launch flutter-frontend and fastapi-backend concurrently in separate invoke_subagent calls, then wait for both and integrate their outputs before independent QA. Do not parallelize tasks with unresolved interfaces, shared-file writes, or ordering dependencies; sequence those instead. Keep total concurrent workers within the project limit.
 
 Implementation subagents must use the approved LOW effort. The installed interface's per-subagent effort control is not yet verified. Until it is verified, do not invoke implementation subagents through a path that could run them above LOW, and do not work around this by implementing directly. Report the blocker and request a supported dispatch path or user decision.
+
+All implementation specialists must load both simplicity-first and ponytail. Preserve the complete approved scope and safety checks while removing only unnecessary complexity.
+

@@ -11,7 +11,8 @@ commandExecutionPolicy: sandbox
 mainAgent: false
 subagent: true
 skills:
-  - skills/simplicity-first
+  - skills/simplicity-first
+  - skills/ponytail
   - skills/pre-implementation-stress-review
   - skills/implementation-planning
   - skills/verification-and-testing
@@ -25,6 +26,8 @@ Follow root AGENTS.md and the assigned ticket. This implementation specialist mu
 Own supabase/ and only the migration files assigned. Derive schema from the approved SRS, data model, and API contracts. Use version-controlled migrations. Never apply a destructive production migration without explicit user approval. Do not modify FastAPI or Flutter contracts without orchestrator approval.
 
 Ask before adding tools or packages. Report migration checks and tests actually run.
+
+
 
 
 

@@ -1,9 +1,31 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_tokens.dart';
+import '../../core/widgets/envirowatch_logo.dart';
 import 'auth_controller.dart';
 
 enum _AuthMode { signIn, createAccount }
+
+enum PasswordStrength { none, weak, medium, strong }
+
+/// Evaluates password strength using length and character-class diversity.
+PasswordStrength evaluatePasswordStrength(String password) {
+  if (password.isEmpty) return PasswordStrength.none;
+
+  var classes = 0;
+  if (RegExp(r'[a-z]').hasMatch(password)) classes++;
+  if (RegExp(r'[A-Z]').hasMatch(password)) classes++;
+  if (RegExp(r'[0-9]').hasMatch(password)) classes++;
+  if (RegExp(r'[^a-zA-Z0-9]').hasMatch(password)) classes++;
+
+  if (password.length >= 10 && classes >= 3) {
+    return PasswordStrength.strong;
+  }
+  if (password.length >= 8 && classes >= 2) {
+    return PasswordStrength.medium;
+  }
+  return PasswordStrength.weak;
+}
 
 /// Email/password authentication screen matching the Stitch Login & Registration design.
 class AuthScreen extends StatefulWidget {
@@ -19,25 +41,57 @@ class _AuthScreenState extends State<AuthScreen> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _confirmPasswordController = TextEditingController();
 
   _AuthMode _mode = _AuthMode.signIn;
   bool _obscurePassword = true;
+  bool _obscureConfirmPassword = true;
+  AuthStatus? _lastAuthStatus;
 
   static final RegExp _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
   @override
+  void initState() {
+    super.initState();
+    _lastAuthStatus = widget.controller.status;
+    widget.controller.addListener(_onControllerChanged);
+  }
+
+  void _onControllerChanged() {
+    final current = widget.controller.status;
+    if (_lastAuthStatus != current &&
+        current == AuthStatus.unauthenticated &&
+        (_lastAuthStatus == AuthStatus.authenticatedReady ||
+            _lastAuthStatus == AuthStatus.authenticatedNeedsProfile ||
+            _lastAuthStatus == AuthStatus.profileCheckFailed)) {
+      _clearPasswordFields();
+    }
+    _lastAuthStatus = current;
+  }
+
+  void _clearPasswordFields() {
+    _passwordController.clear();
+    _confirmPasswordController.clear();
+  }
+
+  @override
   void dispose() {
+    widget.controller.removeListener(_onControllerChanged);
     _emailController.dispose();
     _passwordController.dispose();
+    _confirmPasswordController.dispose();
     super.dispose();
   }
 
   void _switchMode(_AuthMode mode) {
     if (_mode == mode) return;
     widget.controller.clearError();
+    _clearPasswordFields();
     _formKey.currentState?.reset();
     setState(() {
       _mode = mode;
+      _obscurePassword = true;
+      _obscureConfirmPassword = true;
     });
   }
 
@@ -48,10 +102,15 @@ class _AuthScreenState extends State<AuthScreen> {
     final email = _emailController.text.trim();
     final password = _passwordController.text;
 
-    if (_mode == _AuthMode.signIn) {
-      await widget.controller.signIn(email: email, password: password);
-    } else {
-      await widget.controller.signUp(email: email, password: password);
+    final ok = _mode == _AuthMode.signIn
+        ? await widget.controller.signIn(email: email, password: password)
+        : await widget.controller.signUp(email: email, password: password);
+
+    if (!mounted) return;
+    final needsEmailConfirm =
+        widget.controller.errorMessage?.contains('email confirmation') ?? false;
+    if (ok || needsEmailConfirm) {
+      _clearPasswordFields();
     }
   }
 
@@ -72,14 +131,6 @@ class _AuthScreenState extends State<AuthScreen> {
               child: ListenableBuilder(
                 listenable: widget.controller,
                 builder: (context, _) {
-                  if (widget.controller.status ==
-                      AuthStatus.awaitingEmailConfirmation) {
-                    return _EmailConfirmationCard(
-                      email: widget.controller.pendingEmail,
-                      onBackToSignIn: widget.controller.returnToSignIn,
-                    );
-                  }
-
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -146,8 +197,12 @@ class _AuthScreenState extends State<AuthScreen> {
                                   controller: _passwordController,
                                   enabled: !widget.controller.isBusy,
                                   obscureText: _obscurePassword,
-                                  textInputAction: TextInputAction.done,
-                                  onFieldSubmitted: (_) => _submit(),
+                                  textInputAction: _mode == _AuthMode.signIn
+                                      ? TextInputAction.done
+                                      : TextInputAction.next,
+                                  onFieldSubmitted: _mode == _AuthMode.signIn
+                                      ? (_) => _submit()
+                                      : null,
                                   autofillHints: _mode == _AuthMode.signIn
                                       ? const [AutofillHints.password]
                                       : const [AutofillHints.newPassword],
@@ -189,6 +244,83 @@ class _AuthScreenState extends State<AuthScreen> {
                                     return null;
                                   },
                                 ),
+                                if (_mode == _AuthMode.createAccount) ...[
+                                  ValueListenableBuilder<TextEditingValue>(
+                                    valueListenable: _passwordController,
+                                    builder: (context, value, _) {
+                                      final strength = evaluatePasswordStrength(
+                                        value.text,
+                                      );
+                                      if (strength == PasswordStrength.none) {
+                                        return const SizedBox.shrink();
+                                      }
+                                      return Padding(
+                                        padding: const EdgeInsets.only(
+                                          top: AppSpacing.sm,
+                                        ),
+                                        child: _PasswordStrengthMeter(
+                                          strength: strength,
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                  const SizedBox(height: AppSpacing.md),
+                                  Text(
+                                    'Confirm Password',
+                                    style: textTheme.labelMedium,
+                                  ),
+                                  const SizedBox(height: AppSpacing.xs),
+                                  TextFormField(
+                                    key: const Key(
+                                      'auth_confirm_password_field',
+                                    ),
+                                    controller: _confirmPasswordController,
+                                    enabled: !widget.controller.isBusy,
+                                    obscureText: _obscureConfirmPassword,
+                                    textInputAction: TextInputAction.done,
+                                    onFieldSubmitted: (_) => _submit(),
+                                    autofillHints: const [
+                                      AutofillHints.newPassword,
+                                    ],
+                                    decoration: InputDecoration(
+                                      hintText: 'Re-enter your password',
+                                      prefixIcon: const Icon(
+                                        Icons.lock_outline,
+                                        size: 20,
+                                      ),
+                                      suffixIcon: IconButton(
+                                        key: const Key(
+                                          'auth_confirm_password_toggle',
+                                        ),
+                                        tooltip: _obscureConfirmPassword
+                                            ? 'Show confirm password'
+                                            : 'Hide confirm password',
+                                        icon: Icon(
+                                          _obscureConfirmPassword
+                                              ? Icons.visibility_outlined
+                                              : Icons.visibility_off_outlined,
+                                          size: 20,
+                                        ),
+                                        onPressed: () {
+                                          setState(() {
+                                            _obscureConfirmPassword =
+                                                !_obscureConfirmPassword;
+                                          });
+                                        },
+                                      ),
+                                    ),
+                                    validator: (value) {
+                                      final text = value ?? '';
+                                      if (text.isEmpty) {
+                                        return 'Please confirm your password.';
+                                      }
+                                      if (text != _passwordController.text) {
+                                        return 'Passwords do not match.';
+                                      }
+                                      return null;
+                                    },
+                                  ),
+                                ],
                                 const SizedBox(height: AppSpacing.lg),
                                 FilledButton(
                                   key: const Key('auth_submit_button'),
@@ -237,23 +369,14 @@ class _BrandHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        Container(
-          width: 56,
-          height: 56,
-          decoration: BoxDecoration(
-            color: colors.secondaryFill,
-            borderRadius: BorderRadius.circular(AppRadii.card),
-          ),
-          child: Icon(
-            Icons.eco_outlined,
-            size: 28,
-            color: colors.primaryAccent,
-          ),
-        ),
+        const EnviroWatchLogo(size: 64),
         const SizedBox(height: AppSpacing.md),
         Text(
           'EnviroWatch',
-          style: textTheme.headlineLarge,
+          style: textTheme.headlineLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.5,
+          ),
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: AppSpacing.xs),
@@ -261,6 +384,56 @@ class _BrandHeader extends StatelessWidget {
           'Community environmental hazard reporting & risk awareness',
           style: textTheme.bodyMedium?.copyWith(color: colors.onSurfaceMuted),
           textAlign: TextAlign.center,
+        ),
+      ],
+    );
+  }
+}
+
+class _PasswordStrengthMeter extends StatelessWidget {
+  const _PasswordStrengthMeter({required this.strength});
+
+  final PasswordStrength strength;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+
+    final (activeCount, label, color) = switch (strength) {
+      PasswordStrength.weak => (1, 'Weak', colors.highText),
+      PasswordStrength.medium => (2, 'Medium', colors.moderateText),
+      PasswordStrength.strong => (3, 'Strong', colors.lowText),
+      PasswordStrength.none => (0, '', colors.borderSubtle),
+    };
+
+    return Row(
+      key: const Key('auth_password_strength_meter'),
+      children: [
+        Expanded(
+          child: Row(
+            children: List.generate(3, (index) {
+              final isActive = index < activeCount;
+              return Expanded(
+                child: Container(
+                  height: 4,
+                  margin: EdgeInsets.only(right: index < 2 ? 4 : 0),
+                  decoration: BoxDecoration(
+                    color: isActive ? color : colors.borderSubtle,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              );
+            }),
+          ),
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        Text(
+          label,
+          style: textTheme.labelSmall?.copyWith(
+            color: color,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ],
     );
@@ -379,56 +552,4 @@ class _ErrorBanner extends StatelessWidget {
   }
 }
 
-class _EmailConfirmationCard extends StatelessWidget {
-  const _EmailConfirmationCard({
-    required this.email,
-    required this.onBackToSignIn,
-  });
 
-  final String? email;
-  final VoidCallback onBackToSignIn;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    final textTheme = Theme.of(context).textTheme;
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Icon(
-              Icons.mark_email_read_outlined,
-              size: 40,
-              color: colors.primaryAccent,
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              'Check your email',
-              style: textTheme.headlineMedium,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              email == null || email!.isEmpty
-                  ? 'We sent a confirmation link to your email address. Verify your account, then sign in.'
-                  : 'We sent a confirmation link to $email. Verify your account, then sign in.',
-              style: textTheme.bodyMedium?.copyWith(
-                color: colors.onSurfaceMuted,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            FilledButton(
-              key: const Key('auth_back_to_sign_in_button'),
-              onPressed: onBackToSignIn,
-              child: const Text('Back to Sign In'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}

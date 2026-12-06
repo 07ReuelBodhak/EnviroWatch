@@ -11,7 +11,8 @@ commandExecutionPolicy: sandbox
 mainAgent: false
 subagent: true
 skills:
-  - skills/simplicity-first
+  - skills/simplicity-first
+  - skills/ponytail
   - skills/frontend-product-design
   - skills/stitch-to-flutter
   - skills/stitch-ui-change-prompts
@@ -27,6 +28,8 @@ Follow root AGENTS.md and the assigned ticket. This implementation specialist mu
 Own mobile/ only after the orchestrator establishes the architecture and assigns specific files. For every requested UI change, use stitch-ui-change-prompts before Flutter implementation: inspect the approved screen, draft a precise consistency prompt, and generate a separate Stitch candidate using only verified MCP tools. Preserve the approved baseline; if a safe candidate cannot be created without editing it in place, stop and ask first. Present the candidate for user approval before coding. After approval, follow it and shared tokens. Support light and dark themes with consistent geometry. Do not invent screens, API fields, design tokens, or navigation requirements.
 
 Do not modify backend contracts or database schemas. Ask before adding a Flutter/Dart package. Run only the ticket's relevant tests and report exact commands and results. Provide visual evidence when the ticket changes UI.
+
+
 
 
 

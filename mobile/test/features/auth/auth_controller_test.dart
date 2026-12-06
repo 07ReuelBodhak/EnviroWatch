@@ -75,7 +75,7 @@ void main() {
       await repo.dispose();
     });
 
-    test('signUp with session == null transitions to awaitingEmailConfirmation', () async {
+    test('signUp with session == null stays unauthenticated and sets email confirmation error', () async {
       final repo = FakeAuthRepository()..signUpHasSession = false;
       final api = ApiClient(
         baseUrl: 'http://localhost:8000',
@@ -91,12 +91,12 @@ void main() {
         password: 'password123',
       );
 
-      expect(ok, isTrue);
-      expect(controller.status, AuthStatus.awaitingEmailConfirmation);
-      expect(controller.pendingEmail, 'user@example.com');
-
-      controller.returnToSignIn();
+      expect(ok, isFalse);
       expect(controller.status, AuthStatus.unauthenticated);
+      expect(
+        controller.errorMessage,
+        contains('email confirmation is enabled in Supabase'),
+      );
 
       controller.dispose();
       await repo.dispose();

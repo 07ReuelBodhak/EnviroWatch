@@ -7,9 +7,15 @@ import 'core/network/api_client.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/app_tokens.dart';
+import 'features/alerts/alerts_controller.dart';
 import 'features/auth/auth_controller.dart';
 import 'features/auth/auth_repository.dart';
+import 'features/map/map_controller.dart';
 import 'features/profile/profile_controller.dart';
+import 'features/report/local_drafts_repository.dart';
+import 'features/report/location_service.dart';
+import 'features/report/report_controller.dart';
+import 'features/report/report_media_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -40,11 +46,47 @@ Future<void> main() async {
     authController: authController,
   );
 
-  await authController.initialize();
+  final mediaService = ImagePickerReportMediaService();
+  String? recoveredImagePath;
+  String? recoveredIdempotencyKey;
+  if (isAndroidReportingSupported) {
+    recoveredIdempotencyKey = generateIdempotencyKey();
+    recoveredImagePath = await mediaService.recoverLostPhoto(
+      recoveredIdempotencyKey,
+    );
+  }
+
+  const locationService = GeolocatorLocationService();
+  final reportController = ReportController(
+    apiClient: apiClient,
+    store: SqfliteLocalDraftsStore(),
+    mediaService: mediaService,
+    locationService: locationService,
+  );
+  final mapController = MapController(
+    apiClient: apiClient,
+    locationService: locationService,
+  );
+  final alertsController = AlertsController(
+    apiClient: apiClient,
+    locationService: locationService,
+  );
+
+  await Future.wait([
+    authController.initialize(),
+    reportController.initialize(
+      preRecoveredImagePath: recoveredImagePath,
+      preRecoveredIdempotencyKey: recoveredIdempotencyKey,
+    ),
+  ]);
 
   final router = createAppRouter(
     authController: authController,
     profileController: profileController,
+    reportController: reportController,
+    mapController: mapController,
+    alertsController: alertsController,
+    mapTileUrlTemplate: config.mapTileUrlTemplate,
   );
 
   runApp(EnviroWatchApp(router: router));

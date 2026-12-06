@@ -5,6 +5,8 @@ description: Apply before any EnviroWatch application implementation to minimize
 
 # Simplicity First
 
+Before implementation, also apply the project Ponytail skill to choose a minimal complete solution. Keep every approved requirement and safety check in scope; see skills/ponytail/SKILL.md.
+
 Before implementation, answer in the task plan:
 1. Which approved source requires this change: SRS baseline, user-approved decision, approved design, or accepted contract?
 2. Can existing project code satisfy it?
@@ -20,3 +22,5 @@ Prefer KISS, YAGNI, small readable functions, explicit interfaces, separation of
 Keep lines, functions, and files readable. Break up long expressions and deeply nested logic when doing so improves clarity. Follow the repository formatter instead of inventing a rigid line-length rule. Avoid code golf and monolithic functions. Do not add an abstraction solely to shorten a file.
 
 Record the simplest viable approach, reused behavior, package need, reason for the choice, and unavoidable complexity. Readability and maintainability matter more than line count.
+
+

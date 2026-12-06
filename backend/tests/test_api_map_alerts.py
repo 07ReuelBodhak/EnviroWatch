@@ -27,6 +27,7 @@ class FakeMapAlertRepo:
         self.alert_id = alert_id
         self.owner_id = owner_id
         self.alert_read = False
+        self.preferences: dict[UUID, dict[str, Any]] = {}
 
     async def get_map_features(self, **kwargs: Any) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         now = datetime.now(timezone.utc)
@@ -107,8 +108,11 @@ class FakeMapAlertRepo:
             "read_at": datetime.now(timezone.utc),
         }
 
+    async def get_alert_preferences(self, user_id: UUID) -> dict[str, Any] | None:
+        return self.preferences.get(user_id)
+
     async def upsert_alert_preferences(self, **kwargs: Any) -> dict[str, Any]:
-        return {
+        record = {
             "user_id": kwargs["user_id"],
             "alerts_enabled": kwargs["alerts_enabled"],
             "radius_m": kwargs["radius_m"],
@@ -117,6 +121,8 @@ class FakeMapAlertRepo:
             "approx_lat": 19.08 if kwargs["home_latitude"] is not None else None,
             "approx_lng": 72.88 if kwargs["home_longitude"] is not None else None,
         }
+        self.preferences[kwargs["user_id"]] = record
+        return record
 
 
 def _build_client() -> tuple[TestClient, UUID, UUID, UUID, str]:
@@ -195,6 +201,17 @@ def test_alerts_inbox_read_ownership_and_preferences() -> None:
     assert owner_read.status_code == 200
     assert owner_read.json()["status"] == "read"
 
+    default_prefs = client.get(
+        "/api/v1/alerts/preferences",
+        headers={"Authorization": f"Bearer {owner_token}"},
+    )
+    assert default_prefs.status_code == 200
+    assert default_prefs.json()["user_id"] == str(owner_id)
+    assert default_prefs.json()["alerts_enabled"] is False
+    assert default_prefs.json()["home_location_approx"] is None
+    assert default_prefs.json()["radius_m"] == 2000
+    assert default_prefs.json()["categories"] == []
+
     prefs = client.patch(
         "/api/v1/alerts/preferences",
         headers={"Authorization": f"Bearer {owner_token}"},
@@ -209,3 +226,13 @@ def test_alerts_inbox_read_ownership_and_preferences() -> None:
     assert prefs.status_code == 200
     assert prefs.json()["alerts_enabled"] is True
     assert prefs.json()["home_location_approx"] == {"latitude": 19.08, "longitude": 72.88}
+
+    saved_prefs = client.get(
+        "/api/v1/alerts/preferences",
+        headers={"Authorization": f"Bearer {owner_token}"},
+    )
+    assert saved_prefs.status_code == 200
+    assert saved_prefs.json()["alerts_enabled"] is True
+    assert saved_prefs.json()["home_location_approx"] == {"latitude": 19.08, "longitude": 72.88}
+    assert saved_prefs.json()["radius_m"] == 2000
+    assert saved_prefs.json()["categories"] == ["stagnant_water"]

@@ -14,7 +14,7 @@ Load and follow the clarification-and-no-guessing rule. The source SRS PDF is im
 The only approved model family is Gemini 4 Hydrogen. Use MEDIUM for orchestration, planning, design/contract analysis, review, QA, and security. Use LOW for implementation and test writing. Never choose HIGH, XHIGH, or MAX. Do not set reasoning effort in custom-agent frontmatter unless official Antigravity documentation for the installed version supports it. Dispatch sessions through scripts/antigravity-dispatch.ps1, which pairs each agent ID with its approved effort and model ID. Use project-orchestrator as the primary agent for product work; do not launch implementation specialists as primary sessions. The orchestrator must use invoke_subagent for specialist work. For independent tasks requiring both Flutter and FastAPI, it must launch both specialists concurrently after their shared API contract and file ownership are fixed. Implementation subagents may run only when the invocation path explicitly verifies approved LOW effort; this per-subagent control is not yet verified locally. If unavailable, stop and report the blocker rather than implementing directly or using an unverified effort. If using the Antigravity UI directly, select the approved model and effort explicitly before starting work. The CLI wrapper is a controlled launch path, not a platform-wide permission boundary.
 
 ## Shared engineering rules
-- Load the relevant workspace skill before work; every implementation agent must follow simplicity-first. Keep code readable: avoid unnecessarily long lines, tangled expressions, deep nesting, monolithic functions, and code golf.
+- Load the relevant workspace skill before work; every implementation agent must follow both simplicity-first and ponytail. Keep code readable: avoid unnecessarily long lines, tangled expressions, deep nesting, monolithic functions, and code golf.
 - Every custom agent must explicitly declare its least-privilege tools frontmatter. Coding agents need file read/edit/write and sandboxed command tools; review-only agents must not receive file-edit tools. Verify tool names against the installed Antigravity version before adding them. Skills and role text do not grant tools. Grant MCP tools only when the parent session has verified and explicitly provided the needed server access.
 - Do not add a library, SDK, CLI, or system tool without the user's explicit approval. Prefer existing dependencies and standard libraries.
 - Never install Python packages globally. After approval, use an existing or approved project virtual environment.
@@ -29,6 +29,7 @@ Before implementation, use risk-reviewer at MEDIUM; after implementation, QA ver
 
 ## Bootstrap status
 See .agents/rules/clarification-and-no-guessing.md, .agents/rules/task-completion-reporting.md, docs/engineering/TASK_BOARD.md, docs/engineering/ANTIGRAVITY_RUNTIME.md, docs/engineering/CREDENTIALS.md, and docs/engineering/STITCH_ASSETS.md for verified state and blockers. Do not infer requirements from these status documents.
+
 
 
 

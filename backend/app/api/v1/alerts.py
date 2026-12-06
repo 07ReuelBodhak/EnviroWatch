@@ -1,5 +1,6 @@
 """In-app alert inbox and opt-in preference endpoints under /api/v1."""
 
+from datetime import datetime, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
@@ -48,6 +49,41 @@ async def mark_alert_read(
     return AlertItem(**row)
 
 
+def _to_preferences_response(row: dict) -> AlertPreferencesResponse:
+    approx_loc = (
+        PublicLocation(latitude=float(row["approx_lat"]), longitude=float(row["approx_lng"]))
+        if row.get("approx_lat") is not None and row.get("approx_lng") is not None
+        else None
+    )
+    return AlertPreferencesResponse(
+        user_id=row["user_id"],
+        alerts_enabled=row["alerts_enabled"],
+        home_location_approx=approx_loc,
+        radius_m=row["radius_m"],
+        categories=row["categories"],
+        updated_at=row["updated_at"],
+    )
+
+
+@router.get("/alerts/preferences", response_model=AlertPreferencesResponse)
+async def get_alert_preferences(
+    user_id: UUID = Depends(get_current_user_id),
+    repo: ReportRepository = Depends(get_report_repository),
+) -> AlertPreferencesResponse:
+    """Retrieve the authenticated user's opt-in proximity alert preferences."""
+    row = await repo.get_alert_preferences(user_id)
+    if row is None:
+        return AlertPreferencesResponse(
+            user_id=user_id,
+            alerts_enabled=False,
+            home_location_approx=None,
+            radius_m=2000,
+            categories=[],
+            updated_at=datetime.now(timezone.utc),
+        )
+    return _to_preferences_response(row)
+
+
 @router.patch("/alerts/preferences", response_model=AlertPreferencesResponse)
 async def update_alert_preferences(
     body: AlertPreferencesUpdateRequest,
@@ -65,16 +101,4 @@ async def update_alert_preferences(
         categories=list(body.categories),
         settings=settings,
     )
-    approx_loc = (
-        PublicLocation(latitude=float(row["approx_lat"]), longitude=float(row["approx_lng"]))
-        if row.get("approx_lat") is not None and row.get("approx_lng") is not None
-        else None
-    )
-    return AlertPreferencesResponse(
-        user_id=row["user_id"],
-        alerts_enabled=row["alerts_enabled"],
-        home_location_approx=approx_loc,
-        radius_m=row["radius_m"],
-        categories=row["categories"],
-        updated_at=row["updated_at"],
-    )
+    return _to_preferences_response(row)

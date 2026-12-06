@@ -8,7 +8,6 @@ import 'auth_repository.dart';
 enum AuthStatus {
   unknown,
   unauthenticated,
-  awaitingEmailConfirmation,
   authenticatedNeedsProfile,
   authenticatedReady,
   profileCheckFailed,
@@ -36,9 +35,6 @@ class AuthController extends ChangeNotifier {
   String? _errorMessage;
   String? get errorMessage => _errorMessage;
 
-  String? _pendingEmail;
-  String? get pendingEmail => _pendingEmail;
-
   bool _isBusy = false;
   bool get isBusy => _isBusy;
 
@@ -59,20 +55,17 @@ class AuthController extends ChangeNotifier {
 
   void _onAuthStateChanged(bool hasSession) {
     if (!hasSession) {
-      if (_status != AuthStatus.awaitingEmailConfirmation) {
-        _status = AuthStatus.unauthenticated;
-        _profile = null;
-        _errorMessage = null;
-        notifyListeners();
-      }
+      _status = AuthStatus.unauthenticated;
+      _profile = null;
+      _errorMessage = null;
+      notifyListeners();
       return;
     }
 
     if (_isBusy) return;
 
     if (_status == AuthStatus.unauthenticated ||
-        _status == AuthStatus.unknown ||
-        _status == AuthStatus.awaitingEmailConfirmation) {
+        _status == AuthStatus.unknown) {
       unawaited(_checkProfile());
     }
   }
@@ -80,7 +73,6 @@ class AuthController extends ChangeNotifier {
   Future<bool> signIn({required String email, required String password}) async {
     _isBusy = true;
     _errorMessage = null;
-    _pendingEmail = null;
     notifyListeners();
 
     try {
@@ -113,12 +105,13 @@ class AuthController extends ChangeNotifier {
         password: password,
       );
       if (!result.hasSession) {
-        _pendingEmail = email.trim();
-        _status = AuthStatus.awaitingEmailConfirmation;
-        return true;
+        _status = AuthStatus.unauthenticated;
+        _errorMessage =
+            'Account created, but email confirmation is enabled in Supabase. '
+            "Disable 'Confirm email' in Supabase Auth settings or confirm your email, then sign in.";
+        return false;
       }
 
-      _pendingEmail = null;
       await _checkProfile();
       return _status == AuthStatus.authenticatedReady ||
           _status == AuthStatus.authenticatedNeedsProfile;
@@ -149,13 +142,6 @@ class AuthController extends ChangeNotifier {
     }
   }
 
-  void returnToSignIn() {
-    _pendingEmail = null;
-    _errorMessage = null;
-    _status = AuthStatus.unauthenticated;
-    notifyListeners();
-  }
-
   void clearError() {
     if (_errorMessage == null) return;
     _errorMessage = null;
@@ -178,7 +164,6 @@ class AuthController extends ChangeNotifier {
       await _authRepository.signOut();
     } finally {
       _profile = null;
-      _pendingEmail = null;
       _status = AuthStatus.unauthenticated;
       _isBusy = false;
       notifyListeners();

@@ -37,6 +37,12 @@ dependencies:
   supabase_flutter: ^2.18.3
   go_router: ^18.1.5
   http: ^1.6.0
+  image_picker: ^1.2.4
+  geolocator: ^14.1.2
+  sqflite: ^2.4.6
+  path_provider: ^2.1.6
+  flutter_map: ^8.4.0
+  latlong2: ^0.10.1
 
 dev_dependencies:
   flutter_test:

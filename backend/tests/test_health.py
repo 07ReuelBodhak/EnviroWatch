@@ -61,3 +61,18 @@ def test_unhandled_exception_returns_static_internal_error() -> None:
         }
     }
     assert "secret_password" not in response.text
+
+
+def test_cors_preflight_allows_localhost_origin() -> None:
+    app = create_app(Settings())
+    with TestClient(app) as client:
+        response = client.options(
+            "/api/v1/profile",
+            headers={
+                "Origin": "http://localhost:52058",
+                "Access-Control-Request-Method": "GET",
+            },
+        )
+
+    assert response.status_code == 200
+    assert response.headers.get("access-control-allow-origin") == "http://localhost:52058"

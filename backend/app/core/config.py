@@ -55,5 +55,5 @@ class Settings(BaseSettings):
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
-    """Return cached application settings."""
-    return Settings()
+    """Return cached application settings loaded from `.env` when present."""
+    return Settings(_env_file=".env", _env_file_encoding="utf-8")

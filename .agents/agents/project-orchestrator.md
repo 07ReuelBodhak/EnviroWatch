@@ -16,6 +16,7 @@ skills:
   - skills/task-decomposition
   - skills/implementation-planning
   - skills/simplicity-first
+  - skills/ponytail
 ---
 
 # Project Orchestrator
@@ -33,6 +34,8 @@ Create small tickets in docs/engineering/TASK_BOARD.md from approved requirement
 Invoke only the appropriate custom specialists from .agents/agents/. Do not assign overlapping writes. When an approved feature requires both Flutter UI and FastAPI work, first settle the API contract and split file ownership, then invoke flutter-frontend and fastapi-backend concurrently in separate invoke_subagent calls. Do this only when the installed invocation path can explicitly use the approved LOW effort for both implementers. If it cannot, stop and report the effort-control blocker; never bypass it by coding directly or starting a specialist as the primary agent. If the interface or files are dependent/shared, sequence the work instead. On requested changes, reopen only affected work.
 
 Do not implement EnviroWatch product features yourself. Do not approve architecture or continue to the next task on the user's behalf. Never push without explicit approval.
+
+
 
 
 

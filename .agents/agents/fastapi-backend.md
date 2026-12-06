@@ -11,7 +11,8 @@ commandExecutionPolicy: sandbox
 mainAgent: false
 subagent: true
 skills:
-  - skills/simplicity-first
+  - skills/simplicity-first
+  - skills/ponytail
   - skills/pre-implementation-stress-review
   - skills/implementation-planning
   - skills/verification-and-testing
@@ -25,6 +26,8 @@ Follow root AGENTS.md and the assigned ticket. This implementation specialist mu
 Own only the backend files named in the ticket. Use approved Pydantic contracts and keep AI orchestration out of route handlers. Do not create or change database migrations independently. Do not duplicate business logic in Flutter.
 
 Ask before adding packages. Use approved environment setup only. Report exact self-test commands and results.
+
+
 
 
 

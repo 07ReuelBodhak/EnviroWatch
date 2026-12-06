@@ -34,6 +34,7 @@ Allowed codes: `AUTH_REQUIRED` (401), `FORBIDDEN` (403), `RESOURCE_NOT_FOUND` (4
 | `GET` | `/hotspots/{hotspot_id}` | Retrieve hotspot extent, contributing report IDs, deterministic priority, rationale, and limitations | Required |
 | `GET` | `/alerts` | Retrieve current user's in-app alert inbox | Required |
 | `PATCH` | `/alerts/{alert_id}/read` | Mark an in-app alert as `read` | Required (Owner) |
+| `GET` | `/alerts/preferences` | Retrieve current user's opt-in alert preferences (or defaults if unset) | Required |
 | `PATCH` | `/alerts/preferences` | Update opt-in `alerts_enabled`, `home_location_approx`, `radius_m`, `categories` | Required |
 
 ## 3. Key Request & Response Contracts

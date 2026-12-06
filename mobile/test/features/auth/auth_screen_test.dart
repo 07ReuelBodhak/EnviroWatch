@@ -50,7 +50,7 @@ class _TestAuthRepository implements AuthRepository {
 }
 
 void main() {
-  testWidgets('AuthScreen toggles Sign In / Create Account, validates, and shows confirmation', (tester) async {
+  testWidgets('AuthScreen toggles Sign In / Create Account, checks strength & confirm password, and handles Supabase confirmation error', (tester) async {
     final repo = _TestAuthRepository();
     final api = ApiClient(
       baseUrl: 'http://localhost:8000',
@@ -68,8 +68,9 @@ void main() {
       ),
     );
 
-    // Default mode is Sign In; no Google OAuth or Forgot Password link.
+    // Default mode is Sign In; no Confirm Password, Google OAuth, or Forgot Password link.
     expect(find.widgetWithText(FilledButton, 'Sign In'), findsOneWidget);
+    expect(find.byKey(const Key('auth_confirm_password_field')), findsNothing);
     expect(find.textContaining('Forgot Password'), findsNothing);
     expect(find.textContaining('Google'), findsNothing);
 
@@ -98,10 +99,11 @@ void main() {
     );
     expect(revealedField.obscureText, isFalse);
 
-    // Switch to Create Account and test min password validation.
+    // Switch to Create Account and test min password, strength meter, and confirm password.
     await tester.tap(find.byKey(const Key('auth_tab_create_account')));
     await tester.pump();
     expect(find.widgetWithText(FilledButton, 'Create Account'), findsOneWidget);
+    expect(find.byKey(const Key('auth_confirm_password_field')), findsOneWidget);
 
     await tester.enterText(
       find.byKey(const Key('auth_email_field')),
@@ -111,22 +113,53 @@ void main() {
       find.byKey(const Key('auth_password_field')),
       '123',
     );
+    await tester.pump();
+    expect(find.text('Weak'), findsOneWidget);
+
     await tester.tap(find.byKey(const Key('auth_submit_button')));
     await tester.pump();
     expect(find.text('Password must be at least 6 characters.'), findsOneWidget);
     expect(repo.signUpCalled, isFalse);
 
-    // Valid Create Account without session shows confirmation card.
+    // Medium and Strong strength + confirm password mismatch validation.
     await tester.enterText(
       find.byKey(const Key('auth_password_field')),
-      'secure123',
+      'abcdef12',
     );
+    await tester.pump();
+    expect(find.text('Medium'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const Key('auth_password_field')),
+      'Abcdef12!@',
+    );
+    await tester.pump();
+    expect(find.text('Strong'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const Key('auth_confirm_password_field')),
+      'different1',
+    );
+    await tester.ensureVisible(find.byKey(const Key('auth_submit_button')));
+    await tester.tap(find.byKey(const Key('auth_submit_button')));
+    await tester.pump();
+    expect(find.text('Passwords do not match.'), findsOneWidget);
+    expect(repo.signUpCalled, isFalse);
+
+    // Valid Create Account without session stays on AuthScreen with error banner & clears passwords.
+    await tester.enterText(
+      find.byKey(const Key('auth_confirm_password_field')),
+      'Abcdef12!@',
+    );
+    await tester.ensureVisible(find.byKey(const Key('auth_submit_button')));
     await tester.tap(find.byKey(const Key('auth_submit_button')));
     await tester.pumpAndSettle();
 
     expect(repo.signUpCalled, isTrue);
-    expect(find.text('Check your email'), findsOneWidget);
-    expect(find.textContaining('newuser@example.com'), findsOneWidget);
+    expect(
+      find.textContaining('email confirmation is enabled in Supabase'),
+      findsOneWidget,
+    );
 
     controller.dispose();
     await repo.dispose();

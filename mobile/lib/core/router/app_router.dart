@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/alerts/alerts_controller.dart';
 import '../../features/auth/auth_controller.dart';
 import '../../features/auth/auth_screen.dart';
+import '../../features/map/map_controller.dart';
 import '../../features/profile/profile_controller.dart';
 import '../../features/profile/profile_setup_screen.dart';
+import '../../features/report/report_controller.dart';
 import '../../features/shell/home_shell_screen.dart';
+import '../config/app_config.dart';
 import '../theme/app_tokens.dart';
 
 abstract final class AppRoutes {
@@ -20,6 +24,10 @@ abstract final class AppRoutes {
 GoRouter createAppRouter({
   required AuthController authController,
   required ProfileController profileController,
+  ReportController? reportController,
+  MapController? mapController,
+  AlertsController? alertsController,
+  String mapTileUrlTemplate = AppConfig.defaultMapTileUrlTemplate,
 }) {
   return GoRouter(
     initialLocation: AppRoutes.loading,
@@ -31,7 +39,6 @@ GoRouter createAppRouter({
         case AuthStatus.unknown:
           return location == AppRoutes.loading ? null : AppRoutes.loading;
         case AuthStatus.unauthenticated:
-        case AuthStatus.awaitingEmailConfirmation:
           return location == AppRoutes.auth ? null : AppRoutes.auth;
         case AuthStatus.authenticatedNeedsProfile:
           return location == AppRoutes.profileSetup
@@ -77,6 +84,10 @@ GoRouter createAppRouter({
         builder: (context, state) => HomeShellScreen(
           authController: authController,
           profileController: profileController,
+          reportController: reportController,
+          mapController: mapController,
+          alertsController: alertsController,
+          mapTileUrlTemplate: mapTileUrlTemplate,
         ),
       ),
     ],

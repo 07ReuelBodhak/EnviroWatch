@@ -1083,6 +1083,28 @@ class ReportRepository:
             row = await conn.fetchrow(query, alert_id, user_id)
         return dict(row) if row is not None else None
 
+    async def get_alert_preferences(self, user_id: UUID) -> dict[str, Any] | None:
+        """Fetch saved opt-in proximity alert preferences for a user, if configured."""
+        query = """
+            SELECT
+                user_id,
+                alerts_enabled,
+                extensions.ST_Y(home_location_approx::extensions.geometry) AS approx_lat,
+                extensions.ST_X(home_location_approx::extensions.geometry) AS approx_lng,
+                radius_m,
+                categories,
+                updated_at
+            FROM public.notification_preferences
+            WHERE user_id = $1
+        """
+        async with self._pool.acquire(timeout=5) as conn:
+            row = await conn.fetchrow(query, user_id)
+        if row is None:
+            return None
+        data = dict(row)
+        data["categories"] = _decode_json(data.get("categories"), [])
+        return data
+
     async def upsert_alert_preferences(
         self,
         *,

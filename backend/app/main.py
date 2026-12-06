@@ -6,6 +6,7 @@ import logging
 
 import asyncpg
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.v1 import api_v1_router
@@ -42,6 +43,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await close_db_pool(getattr(app.state, "db_pool", None))
 
     app = FastAPI(title="EnviroWatch API", version="0.1.0", lifespan=lifespan)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$",
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "Accept"],
+    )
     app.state.settings = resolved_settings
     app.state.db_configured = False
     app.state.db_pool = None

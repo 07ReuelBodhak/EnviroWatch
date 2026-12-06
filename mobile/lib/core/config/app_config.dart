@@ -1,14 +1,20 @@
 /// Runtime environment configuration supplied via `--dart-define`.
 class AppConfig {
+  static const String defaultApiBaseUrl = 'http://10.0.2.2:8000';
+  static const String defaultMapTileUrlTemplate =
+      'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+
   const AppConfig({
     required this.supabaseUrl,
     required this.supabasePublishableKey,
     required this.apiBaseUrl,
+    this.mapTileUrlTemplate = defaultMapTileUrlTemplate,
   });
 
   final String supabaseUrl;
   final String supabasePublishableKey;
   final String apiBaseUrl;
+  final String mapTileUrlTemplate;
 
   /// Reads build-time `--dart-define` values with emulator-friendly API default.
   factory AppConfig.fromEnvironment() {
@@ -18,15 +24,22 @@ class AppConfig {
     );
     const apiBaseUrl = String.fromEnvironment(
       'API_BASE_URL',
-      defaultValue: 'http://10.0.2.2:8000',
+      defaultValue: defaultApiBaseUrl,
+    );
+    const mapTileUrlTemplate = String.fromEnvironment(
+      'MAP_TILE_URL',
+      defaultValue: defaultMapTileUrlTemplate,
     );
 
     return AppConfig(
       supabaseUrl: supabaseUrl.trim(),
       supabasePublishableKey: supabasePublishableKey.trim(),
       apiBaseUrl: apiBaseUrl.trim().isEmpty
-          ? 'http://10.0.2.2:8000'
+          ? defaultApiBaseUrl
           : apiBaseUrl.trim(),
+      mapTileUrlTemplate: mapTileUrlTemplate.trim().isEmpty
+          ? defaultMapTileUrlTemplate
+          : mapTileUrlTemplate.trim(),
     );
   }
 
